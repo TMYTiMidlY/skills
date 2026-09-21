@@ -5,8 +5,8 @@ config 里的**单值**字段，表达不了 N 个——两者装不到一起，
 [把 superproject 多工作区列进 BUGS](https://github.com/git/git/blob/v2.43.0/Documentation/git-worktree.txt#L513-L517)
 的根因。
 
-正常情况下你**不该读到这里**：有 submodule 就用共享 clone（见 [workspace.md](workspace.md#shared-clone)），
-问题在结构上就不存在。以下几种情况才需要：
+有 submodule 时默认用[独立 clone](workspace.md#shared-clone)。用参考仓库加速克隆时，
+通过 `--dissociate` 结束对象借用。以下场景需要检查已有 worktree 的 submodule gitdir：
 
 - 已经存在一个建好的 superproject worktree、必须就地修好
 - git 已经报错、submodule 状态错乱，要做诊断和恢复
@@ -107,7 +107,7 @@ worktree 里该 submodule 的 `.git` 文件就指向这里，主仓库的 `.git/
   别据此推广到所有版本。
 - 这条路径能用，不等于"有 submodule 就可以放心用 worktree"：并发 session 里任何人在任一
   worktree 跑一次上表第三、四行那种准备方式，全体工作区照样中招——[选型](workspace.md#mechanism-compare)
-  推荐共享 clone 的理由是"结构上出不了事"，不是"这条命令这次没出事"。
+  推荐独立 clone，因为它为子模块维护自己的配置。
 
 
 
@@ -157,9 +157,9 @@ worktree 里回退到主仓库的 submodule 路径，读写会串到主仓库；
 ## <a id="legacy-fix"></a>遗留场景：给已有 submodule worktree 对齐版本
 
 > ⚠️ 下面的写法能规避[劫持](#core-worktree-hijack)，但规避不了 `--force` 累积等其余问题——治标不治本。
-> 只在「worktree 已经建好、必须就地修好」时用；能重来就换共享 clone。
+> 只在已有 worktree 必须就地修复时使用。可以重建时，采用[独立 clone](workspace.md#shared-clone)。
 >
-> **先问「这次要 build 吗」**：docs / 配置 / 脚本类改动不需要任何 submodule，整节跳过即零风险。
+> **先核对本次任务依赖。** 只处理任务需要读取、测试或构建的子模块。
 >
 > **再问「非得共用主仓库那份 gitdir 吗」**：只要 submodule 在这个 worktree 里还没被
 > `git worktree add` 挂过，直接 `git submodule update --init` 就够了，走[私有 gitdir](#private-gitdir)、
@@ -199,7 +199,7 @@ done
 - `worktree add --detach … HEAD` 用的是**主仓库**当前的 submodule SHA；若新 worktree
   基于别的分支，SHA 可能不同，`sync_submodules` 负责纠正（必要时先 `fetch`）
 - **这套只保护你自己这一次操作。** 任何人（别的 session、你自己手滑）在任一 worktree 里
-  跑一次 `git submodule update`，主工作区的 submodule 照样立刻变成不可访问——这正是该换共享 clone 的理由
+  跑一次 `git submodule update`，主工作区的 submodule 照样立刻变成不可访问。独立 clone 可隔离这类配置修改。
 
 ## <a id="diagnose"></a>动手前的诊断
 
