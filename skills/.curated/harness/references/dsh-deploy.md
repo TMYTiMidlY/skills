@@ -380,6 +380,19 @@ EnvironmentFile=<absolute-dsh-home>/profiles/<profile>/<env-file>
 
 验收时先确认监听进程属于哪个 unit，再核 `FragmentPath`、drop-in 和实际启动脚本，仅提取代理变量等必要白名单并遮蔽 URI 凭据。Linux 的 `/proc/<pid>/environ` 反映 exec 时的环境区，不能当成 Node 后续修改过的全部 `process.env`；DSH 的 HTTP policy 也可能规范化运行时变量。Host 的启动环境、当前环境文件及实际 child 的启动环境分别记录，避免从一个位置推断另一个位置。
 
+#### <a id="dsh-outbound-http-proxy"></a>出站 HTTP 代理
+
+**`$DSH_HOME/.env` 静态配置**：代理地址由单个 DSH 实例独立维护时，可将 `http_proxy`、`https_proxy` 与旁路列表写入 `$DSH_HOME/.env`。DSH `0.2.1-rc.2` 优先保留进程继承的同名变量，仅从 `$DSH_HOME/.env` 补齐缺省项；普通工作目录的 `.env` 声明代理变量会在启动时被拒绝。
+
+> 来源：[代理变量允许的环境层](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.1-rc.2/packages/boot/app-boot/src/index.ts#L162-L222)、[继承环境与文件合并顺序](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.1-rc.2/packages/boot/app-boot/src/index.ts#L227-L258)。
+
+**通过启动器提供实例环境**：由服务管理器加载受信任的环境文件，或让 `ExecStart` 调用专用启动脚本并 `exec` 原入口。按真实运行身份核对文件属主与读取权限，保证启动失败时返回非零状态。迁移时先盘点使用同一 `$DSH_HOME` 的实例，确认新来源生效后再调整旧环境配置，避免缺省键被旧值补回。
+
+DSH `0.2.1-rc.2` 在 Profile 启动期一次性解析代理策略，并为 Node `fetch` 安装全局 Undici dispatcher，按目标地址为需要走代理的请求创建 `ProxyAgent`。`@deepseek-ai/dsh-http-proxy` 优先采用协议专属的 `http_proxy` 与 `https_proxy`，缺省时才以 `all_proxy` / `ALL_PROXY` 兜底，同名变量均以小写优先。即便 HTTP 与 HTTPS 已有可用的 `http://` 代理，该库仍会检查 `ALL_PROXY`，遇到 `socks5h://`会报诊断并跳过该值；仅消费 `ALL_PROXY` 的子程序则仍可能采用原 SOCKS 地址。先核对该 SOCKS 地址与监听是否适合子程序；若实例及其子程序应统一走同一 HTTP 代理并消除 `socks5h://` 诊断，可在 `eval` 之后、`exec` 之前追加 `export all_proxy="$http_proxy" ALL_PROXY="$http_proxy"`，同时保留导出的 `no_proxy` / `NO_PROXY`。子程序支持的协议及显式 `env` 覆盖规则见[子进程环境](dsh.md#child-process-environment)。
+
+> 来源：[Profile 启动时安装代理策略](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.1-rc.2/apps/cli/src/profile-boot.ts#L271-L279)、[代理协议校验和 SOCKS 诊断](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.1-rc.2/packages/util/http-proxy/src/policy.ts#L140-L168)、[后备顺序和旁路列表](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.1-rc.2/packages/util/http-proxy/src/policy.ts#L306-L325)、[按目标创建 ProxyAgent](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.1-rc.2/packages/util/http-proxy/src/install.ts#L143-L153)、[安装全局 dispatcher](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.1-rc.2/packages/util/http-proxy/src/install.ts#L208-L215)。
+
+由于代理策略在启动期一次性安装，更新服务环境中的代理地址或旁路列表后，新启动的 DSH 进程会读取新值，运行中的常驻 DSH Host 则需协调重启才会重新解析策略并替换 dispatcher。验收时一并核对 Host 和目标子进程的实际启动环境与连通性。
 
 ### <a id="other-supervisors"></a>macOS、Windows、容器与应用启动器
 
