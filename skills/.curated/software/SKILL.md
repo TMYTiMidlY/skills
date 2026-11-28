@@ -1,6 +1,6 @@
 ---
 name: software
-description: 本地软件、CLI 工具与自托管服务的配置和排障知识库。用于 SSH/systemd、终端与包管理工具、语言工具链、PostgreSQL、S3 对象存储、Docker/PaaS、OpenList、科大云盘（Seafile WebDAV/分享链接）、文档格式转换与发布、论文图编辑器 Tavotto，以及 Windows/WSL/macOS/HarmonyOS 日常软件问题。
+description: 本地软件、CLI 工具与自托管服务的配置和排障知识库。用于 SSH/systemd、终端与包管理工具、语言工具链、PostgreSQL、S3 对象存储、Docker/PaaS、OpenList、科大云盘（Seafile WebDAV/分享链接）、群晖 NAS（DSM/QuickConnect/WireGuard）、文档格式转换与发布、论文图编辑器 Tavotto，以及 Windows/WSL/macOS/HarmonyOS 日常软件问题。
 ---
 
 # Software
@@ -114,6 +114,10 @@ OpenList（AList 的活跃 fork）的 **REST API 编程接入**（两种 token�
 ## 科大云盘（USTC pan，Seafile）
 
 需要在无图形界面环境访问科大云盘（Seafile）时，见 [科大云盘](references/ustc-pan.md)。该页比较网页 SSO、同步客户端、WebDAV 和分享链接的认证方式，说明该部署的 `seaf-cli` 登录限制，并提供 rclone 配置、临时分享直链获取和旧 ZIP 文件名恢复示例。
+
+## 群晖 NAS（DSM / QuickConnect / WireGuard）
+
+排查群晖 NAS 访问受阻、经 QuickConnect 调用 DSM / File Station / Task Scheduler API，或在无内核 `wireguard.ko` 的 DSM 7.x 上通过 Container Manager 部署用户态 `wireguard-go` 容器并接入 SMB/SSH 时，见 [群晖 NAS](references/synology.md)。覆盖 LAN 变更与跨网段策略阻断分层排查、QuickConnect 协议边界与路径选型、[DSM Web API 会话头传递、服务端中文 ZIP 解压与任务计划接口行为](references/synology.md#dsm-web-api)、[用户态 WireGuard `host` 容器、最小权限 Compose、root 计划任务无残留部署与中心 ACL 协作](references/synology.md#wireguard-container)，以及隧道打通后的 SSH/`sudo` 与 `rclone` SMB 接入。公网中心节点的 WireGuard 安装、热加载与防火墙配置转用 `network` skill；Linux 本地 CIFS 与 `rclone mount` 挂载见 [挂载与文件共享](references/mount.md)。
 
 ## Docker（安装 + 多用户共用）
 
