@@ -40,11 +40,11 @@
 | `xlsx` | [anthropics/skills](https://github.com/anthropics/skills) | Excel 电子表格操作 |
 | `pdf` | [anthropics/skills](https://github.com/anthropics/skills) | PDF 文件操作 |
 | `frontend-skill` | [openai/skills](https://github.com/openai/skills) | 高质量前端页面构建 |
-| `grill-with-docs` | [mattpocock/skills](https://github.com/mattpocock/skills) | 结合项目文档压力测试计划 |
-| `grill-me` | [mattpocock/skills](https://github.com/mattpocock/skills) | 通过连续追问压力测试方案 |
 | `ppt-master` | [hugohe3/ppt-master](https://github.com/hugohe3/ppt-master) | AI 多角色协作生成原生可编辑 PPTX，并创建/复用 Brand、Style、Layout、Deck 模板或填充/增强现有 PPTX |
 | `handoff` | [mattpocock/skills](https://github.com/mattpocock/skills) | 把当前对话压缩成 handoff 文档，便于另一个 agent 接手；自动建议下一步可用 skill、去除敏感信息、保存到临时目录 |
 | `prototype` | [mattpocock/skills](https://github.com/mattpocock/skills) | 构建可丢弃的原型快速打磨设计：分"可运行 terminal app"（验证状态/业务逻辑）与"多套 UI 变体可切换路由"两条路线 |
+| `grilling` | [mattpocock/skills](https://github.com/mattpocock/skills) | 将方案、决策或想法展开为设计树，按前置已定的决策前沿分轮追问并附推荐答案，压力测试思路直至达成共识 |
+| `domain-modeling` | [mattpocock/skills](https://github.com/mattpocock/skills) | 主动构建与打磨项目领域模型：辨析术语冲突、用边界场景检验概念关系，并随决策收敛行内维护 GLOSSARY.md 与 ADR |
 
 以下 skill 从外部仓库下载，尚未经过适配和验证，放在 `.experimental/` 目录下：
 

@@ -119,14 +119,6 @@
     "synced_date": "2026-04-28T15:33:37Z",
     "description": "困难 bug 与性能回归诊断流程"
   },
-  "grill-with-docs": {
-    "repo": "mattpocock/skills",
-    "path": "skills/engineering/grill-with-docs",
-    "branch": "main",
-    "synced_commit": "e3b90b5",
-    "synced_date": "2026-05-28T15:48:30Z",
-    "description": "结合项目文档压力测试计划"
-  },
   ".experimental/triage": {
     "repo": "mattpocock/skills",
     "path": "skills/engineering/triage",
@@ -191,14 +183,6 @@
     "synced_date": "2026-04-28T08:42:34Z",
     "description": "超压缩沟通模式"
   },
-  "grill-me": {
-    "repo": "mattpocock/skills",
-    "path": "skills/productivity/grill-me",
-    "branch": "main",
-    "synced_commit": "62f43a1",
-    "synced_date": "2026-04-28T08:42:34Z",
-    "description": "通过连续追问压力测试方案"
-  },
   ".experimental/write-a-skill": {
     "repo": "mattpocock/skills",
     "path": "skills/productivity/write-a-skill",
@@ -238,6 +222,22 @@
     "synced_commit": "f304057",
     "synced_date": "2026-05-12T07:36:19Z",
     "description": "构建可丢弃的原型快速打磨设计：分\"可运行 terminal app\"（验证状态/业务逻辑）与\"多套 UI 变体可切换路由\"两条路线"
+  },
+  "grilling": {
+    "repo": "mattpocock/skills",
+    "path": "skills/productivity/grilling",
+    "branch": "main",
+    "synced_commit": "7739eae",
+    "synced_date": "2026-10-29T10:24:04Z",
+    "description": "将方案、决策或想法展开为设计树，按前置已定的决策前沿分轮追问并附推荐答案，压力测试思路直至达成共识"
+  },
+  "domain-modeling": {
+    "repo": "mattpocock/skills",
+    "path": "skills/engineering/domain-modeling",
+    "branch": "main",
+    "synced_commit": "2b7ab8c",
+    "synced_date": "2026-11-25T12:07:02Z",
+    "description": "主动构建与打磨项目领域模型：辨析术语冲突、用边界场景检验概念关系，并随决策收敛行内维护 GLOSSARY.md 与 ADR"
   },
   ".experimental/ponytail/ponytail": {
     "repo": "DietrichGebert/ponytail",
