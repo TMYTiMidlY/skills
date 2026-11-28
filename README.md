@@ -95,6 +95,13 @@
 
 此外，`skills/.legacy/` 目录下存放已弃用的 skill，仅作归档保留。
 
+### 官方发行包移植
+
+| Skill | 原版来源 | 说明 |
+| --- | --- | --- |
+| [redapp-cli](skills/redapp-cli/SKILL.md) | [redskillhub-upload 1.0.6](https://registry.npmjs.org/redskillhub-upload/-/redskillhub-upload-1.0.6.tgz) | 调试、查询、上传、真机预览或送审小红书小工具，统一托管登录及凭据写回 |
+| [minitool-zip-builder](skills/minitool-zip-builder/SKILL.md) | [小红书官方构建 skill 1.11.1](https://fe-static.xhscdn.com/minitool/20261117152455/minitool-zip-builder-1.11.1.skill) | 按小红书容器规范构建、检查和打包离线 H5 |
+
 ### 外部 Skill 的适配规则
 
 来自外部仓库的 skill（标有来源链接的条目）会做以下适配，使其不绑定特定产品：

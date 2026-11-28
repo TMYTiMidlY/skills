@@ -96,9 +96,11 @@ async function getBuildVersion() {
 }
 ```
 
-## postNote
+## <a id="post-note"></a>postNote
 
 打开笔记发布页。`mediaInfo` 必传，`image_resources`、`video_resources`、`live_photo_resources` 至少提供一种。
+
+> 公开接口的图片参数允许 1–18 张。真机由 App 容器打开原生发布页，桌面模拟器用于验证交互。电脑端手动发稿可直接上传原图、粘贴标题和正文。 [官方 postNote 契约](https://miniapp-sandbox.xiaohongshu.com/minitool/doc#s3-3) · [创服图文发布页](https://creator.xiaohongshu.com/publish/publish)
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |

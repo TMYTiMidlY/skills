@@ -935,8 +935,9 @@ class CLITests(TemporaryWorkspace, unittest.TestCase):
         record = self.path / "max-requests.jsonl"
         result = self.cli(["run", "--cwd", str(self.path), "--prompt", "task",
                            "--codex-bin", str(self.mock_binary()), "--model", "glm-5.3", "--effort", "max"],
-                          MOCK_RECORD=str(record), MOCK_QUIET_CHILD="1")
+                          MOCK_RECORD=str(record), MOCK_QUIET_CHILD="1", MOCK_THREAD_MODEL="server-resolved-model")
         self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["actual_model"], "server-resolved-model")
         turned = next(row["params"] for row in requests(record) if row["method"] == "turn/start")
         self.assertEqual(turned["effort"], "max")
 
@@ -949,6 +950,7 @@ class CLITests(TemporaryWorkspace, unittest.TestCase):
         self.assertEqual(first.returncode, 0, first.stderr)
         summary = json.loads(first.stdout)
         self.assertEqual(summary, json.loads(receipt.read_text()))
+        self.assertEqual(summary["actual_model"], "mock-effective-model")
         self.assertTrue({"thread_id", "turn_id", "status", "final_message", "elapsed_s", "before_limits", "after_limits", "reconciled_children"} <= summary.keys())
         self.assertEqual(summary["status"], "completed")
         self.assertEqual(summary["final_message"], "mock result")
@@ -967,12 +969,19 @@ class CLITests(TemporaryWorkspace, unittest.TestCase):
         prompt.write_text("follow up")
         second = self.cli(["run", "--cwd", str(self.path), "--codex-bin", str(binary),
                            "--prompt-file", str(prompt), "--resume-thread", summary["thread_id"], "--subagents", "0"],
-                          MOCK_RECORD=str(record))
+                          MOCK_RECORD=str(record), MOCK_THREAD_MODEL="resumed-effective-model")
         self.assertEqual(second.returncode, 0, second.stderr)
         self.assertEqual(json.loads(second.stdout)["thread_id"], summary["thread_id"])
+        self.assertEqual(json.loads(second.stdout)["actual_model"], "resumed-effective-model")
         resumed = next(row["params"] for row in requests(record) if row["method"] == "thread/resume")
         self.assertEqual(resumed["threadId"], summary["thread_id"])
         self.assertNotIn("model", resumed)
+
+    def test_actual_model_is_unknown_when_server_omits_it(self) -> None:
+        result = self.cli(["run", "--cwd", str(self.path), "--prompt", "task", "--model", "requested-model",
+                           "--codex-bin", str(self.mock_binary())], MOCK_NO_THREAD_MODEL="1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIsNone(json.loads(result.stdout)["actual_model"])
 
     def test_run_quota_errors_are_data_not_task_failure(self) -> None:
         result = self.cli(["run", "--cwd", str(self.path), "--prompt", "task", "--codex-bin", str(self.mock_binary())], MOCK_LIMITS_ERROR="1")

@@ -1,6 +1,14 @@
 # 从文件到预览和送审
 
-本页使用 `<ENV_ARGS> --source thirdAgent` 展示流程。执行前必须把 `ENV_ARGS` 按触发口令处理：Beta 替换为 `--env beta`，默认口令删除该占位符，并在整条流程中保持环境、来源与账号一致。所有路径用双引号包裹，命令写成单行，兼容常见终端。尖括号内容需要用实际值或真实回执替换，不要原样执行。
+本页命令通过[受管入口](operations.md#managed-cli)执行。在当前 shell 中定义以下函数，使用已确认的环境与三方来源。`thirdAgent` 是联调示例。尖括号参数用实际值替换。
+
+```bash
+REDAPP_SAFE="<SKILL_DIR>/scripts/redapp_safe.py"
+REDAPP_ENV=prod
+redapp_managed() { uv run "$REDAPP_SAFE" start --env "$REDAPP_ENV" "$@"; }
+```
+
+每步读取 `RESULT_JSON` 再继续。任务仍在运行时，用 `uv run "$REDAPP_SAFE" status "<TASK_ID>"` 取回结果。遇到登录提示按[授权交接](operations.md#authorization-handoff)处理。
 
 ## 上传引导
 
@@ -21,7 +29,7 @@
 首次使用先完成 [命令协议检查](operations.md#验证命令协议)，并读取/建立 [操作记录](session.md)。完整小工具流程在远端上传前执行：
 
 ```bash
-redapp config --source thirdAgent <ENV_ARGS> --agent
+redapp_managed config --source thirdAgent
 ```
 
 该请求会复用登录或触发扫码；成功后确认当前账号，从本次 config 保存类目和权限选项。source、网关或鉴权失败时先处理错误，不继续上传素材。config 成功只证明该接口可访问，不证明 preview/submit 一定可用。
@@ -42,18 +50,18 @@ redapp config --source thirdAgent <ENV_ARGS> --agent
 先确保同环境登录再 dry-run，便于将计划绑定到当前账号；前面的 config 已完成登录时不重复调用 login。只上传当前目标所需素材，已成功且可复用的素材按操作记录恢复：
 
 ```bash
-redapp login <ENV_ARGS> --agent
-redapp upload --file "./app.zip" --type pkg <ENV_ARGS> --dry-run --agent
-redapp upload --file "./app.zip" --type pkg <ENV_ARGS> --confirm "<ZIP_PLAN_HASH>" --agent
-redapp upload --file "./icon.png" --type image <ENV_ARGS> --dry-run --agent
-redapp upload --file "./icon.png" --type image <ENV_ARGS> --confirm "<ICON_PLAN_HASH>" --agent
-redapp upload --file "./cover.png" --type image <ENV_ARGS> --dry-run --agent
-redapp upload --file "./cover.png" --type image <ENV_ARGS> --confirm "<COVER_PLAN_HASH>" --agent
+redapp_managed login
+redapp_managed upload --file "./app.zip" --type pkg --dry-run
+redapp_managed upload --file "./app.zip" --type pkg --confirm "<ZIP_PLAN_HASH>"
+redapp_managed upload --file "./icon.png" --type image --dry-run
+redapp_managed upload --file "./icon.png" --type image --confirm "<ICON_PLAN_HASH>"
+redapp_managed upload --file "./cover.png" --type image --dry-run
+redapp_managed upload --file "./cover.png" --type image --confirm "<COVER_PLAN_HASH>"
 ```
 
 每个确认值取自它前一步输出的 `plan.planHash`。每次上传成功后记录 `RESULT_JSON.data.fileId`；ZIP 还要记录 `data.md5`。fileId 不是完整 CDN URL；不要把本地文件路径或 sha256 填入 fileId/md5 字段。
 
-## 4. 送审前强制手机预览
+## <a id="phone-preview"></a>4. 送审前强制手机预览
 
 所有新建和新版本送审必须完成本节。先准备本次 submit 草稿（字段见下一节），用其中相同的 pkgFileId、md5、appName、version、iconFileId 创建预览；账号、环境、网关和 source 也必须一致。预览只需代码包时仍可独立使用，不要求补齐送审资料。
 
@@ -73,13 +81,17 @@ redapp upload --file "./cover.png" --type image <ENV_ARGS> --confirm "<COVER_PLA
 只有 `pkgFileId`、`md5` 必填；`appName`、`version`、`iconFileId` 可选。
 
 ```bash
-redapp preview --source thirdAgent <ENV_ARGS> --file "./preview.json" --dry-run --agent
-redapp preview --source thirdAgent <ENV_ARGS> --file "./preview.json" --confirm "<PREVIEW_PLAN_HASH>" --qr-out "./preview-qr.png" --agent
+redapp_managed preview --source thirdAgent --file "./preview.json" --dry-run
+redapp_managed preview --source thirdAgent --file "./preview.json" --confirm "<PREVIEW_PLAN_HASH>" --qr-out "./preview-qr.png"
 ```
 
 送审流程必须生成并交付可扫描的二维码：成功后展示 `data.qrCodePath`，同时提供 `data.previewUrl`。`--qr-out` 不能覆盖已有文件，复测时用新文件名。若返回 `qrError` 且已有 previewUrl，只补做二维码展示，不为本地文件错误重复创建远端预览。接口成功不等于已在手机验证。明确请用户扫码检查页面加载和主要交互，并回复“预览通过，可以送审”；收到仅“已扫码”、模糊反馈或无回复时保持等待，不执行 submit confirm。用户反馈问题时先修复，再为修改后的内容重新生成二维码并等待确认。
 
 无法生成二维码时先用已有 previewUrl 在本地补生成，不重复创建远端预览；无法让用户访问二维码文件时说明阻塞，不能仅发链接就跳过扫码要求。收到明确通过反馈后，按 [操作记录](session.md) 记录本次内容和确认依据。确认后代码包、送审输入、账号、环境、网关、来源或目标变化，原确认失效，必须重新预览。
+
+> 2026-11-28 使用 `redskillhub-upload` 1.0.6 和 prod `thirdAgent` 验证同一已上传包。约 23 小时前生成的 `_develop` 码扫码时报「获取信息失败，请检查网络后重试」，重新生成的码经使用者确认可扫。完整 `third/preview_code` 响应为 177 字节，`data` 只有 `appId` 和 `xhsdiscover://` 形式的 `previewUrl`。其余是状态字段。公开文档和本次响应均未给出固定 TTL，也未提供同一实例的官方 HTTPS 浏览器预览地址。遇到旧码报错时，复用已核实的上传素材，通过新计划生成一次新码再真机比对。 [官方小工具文档](https://miniapp-sandbox.xiaohongshu.com/minitool/doc#s1-1)
+
+电脑端看布局与模拟交互可用 `redapp dev`。电脑端发图文优先在创服发布页粘贴标题和正文，按顺序上传原图。真机小工具的 `postNote` 由 App 容器唤起发布页，公开图片范围为 1–18 张。 [创服图文发布页](https://creator.xiaohongshu.com/publish/publish) · [官方 postNote 契约](https://miniapp-sandbox.xiaohongshu.com/minitool/doc#s3-3)
 
 ## 5. 准备送审
 
@@ -109,15 +121,15 @@ redapp preview --source thirdAgent <ENV_ARGS> --file "./preview.json" --confirm 
 - `source` 用命令行传递，不放入 JSON。CLI 拒绝未声明字段，包括 `userId`。
 
 ```bash
-redapp submit --source thirdAgent <ENV_ARGS> --file "./submit.json" --dry-run --agent
-redapp submit --source thirdAgent <ENV_ARGS> --file "./submit.json" --confirm "<SUBMIT_PLAN_HASH>" --agent
+redapp_managed submit --source thirdAgent --file "./submit.json" --dry-run
+redapp_managed submit --source thirdAgent --file "./submit.json" --confirm "<SUBMIT_PLAN_HASH>"
 ```
 
 执行上面的 submit confirm 前，核对扫码预览记录已通过且绑定的内容与当前 submit JSON、代码包及上下文一致；未通过时只允许准备 JSON 和 dry-run，不能实际送审。确认阶段 CLI 会重新获取配置校验类目和权限。只有 `RESULT_JSON.status` 为 `submitted` 才能报告送审已接收；保存返回的 appId，再查询状态：
 
 ```bash
-redapp status --source thirdAgent <ENV_ARGS> --app-id "<APP_ID>" --agent
-redapp history --source thirdAgent <ENV_ARGS> --app-id "<APP_ID>" --agent
+redapp_managed status --source thirdAgent --app-id "<APP_ID>"
+redapp_managed history --source thirdAgent --app-id "<APP_ID>"
 ```
 
 `status` 展示状态：0 未发布、1 审核中、2 已发布、3 未通过、4 已下架。
@@ -141,13 +153,13 @@ redapp history --source thirdAgent <ENV_ARGS> --app-id "<APP_ID>" --agent
 替换真实 appId，先 dry-run：
 
 ```bash
-redapp edit --source thirdAgent <ENV_ARGS> --file "./edit.json" --dry-run --agent
+redapp_managed edit --source thirdAgent --file "./edit.json" --dry-run
 ```
 
 核对计划并取得用户授权后，用同一文件和真实 planHash 执行：
 
 ```bash
-redapp edit --source thirdAgent <ENV_ARGS> --file "./edit.json" --confirm "REPLACE_WITH_DRY_RUN_PLAN_HASH" --agent
+redapp_managed edit --source thirdAgent --file "./edit.json" --confirm "REPLACE_WITH_DRY_RUN_PLAN_HASH"
 ```
 
 编辑仍进入审核流程，之后用 status 核对。局部编辑依赖后端 validateBaseInfo 修复上线；若旧服务仍拒绝缺省字段，报告部署差异，不能猜测 fileId 或自动重试。更换代码包走 submit 新版本。

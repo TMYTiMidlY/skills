@@ -127,6 +127,8 @@ def main() -> int:
         elif method in ("thread/start", "thread/resume"):
             root = params.get("threadId", root)
             result = {"thread": {"id": root}}
+            if not os.environ.get("MOCK_NO_THREAD_MODEL"):
+                result["model"] = os.environ.get("MOCK_THREAD_MODEL", "mock-effective-model")
         elif method == "thread/read":
             tid = params["threadId"]
             result = {"thread": {"id": tid, "status": {

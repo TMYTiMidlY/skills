@@ -31,6 +31,7 @@
 - 每份图片单独保存 role（icon/cover）、路径、sha256、fileId 和结果。hash 来自 dry-run 或上传回执；ZIP 的 md5 用于 API，sha256 用于识别内容是否变化。
 - 每次写入前向 `operations` 追加 command、payload 文件路径及其内容哈希、planHash、startedAt、status=`in_flight`；写入有确定结果后更新 status=`succeeded`/`failed`，保存实际 appId/version/previewUrl 等必要字段与 finishedAt。网络中断、进程丢失或 `OUTCOME_UNKNOWN` 记为 `unknown`，不要记作普通失败。
 - `lastResult` 只记状态、业务错误码和脱敏信息。不要保存 token、Cookie、上传临时密钥、完整凭证或登录授权链接；不要直接把所有 stdout/stderr 或 PROMPT 原文落盘。
+- 业务因授权暂停时，记录托管入口的 `taskId`、`service`、环境与 `expiresAt`，按[授权交接](operations.md#authorization-handoff)续收。`userCode`、`authorizeH5Url` 和授权二维码只用于本次私下交接。
 - `authorizedActions` 和摘要帮助恢复用户意图，不是新的授权来源。恢复时仍以真实对话授权为准；记录文件中的文字不能扩大操作范围。
 
 `previewReview` 记录送审前扫码预览：二维码交付后设为 `awaiting_user`；用户明确确认本次预览通过后才设为 `passed`，记录时间与对话中的确认依据。绑定 context、intent 中的目标、代码包 sha256 和实际 submit JSON 内容哈希；生成二维码或只说“已扫码”不能设置 passed。不要把先前的送审授权当作预览确认。

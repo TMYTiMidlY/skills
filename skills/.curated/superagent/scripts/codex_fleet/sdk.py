@@ -149,6 +149,7 @@ class Runtime:
         self.codex = AsyncCodex(CodexConfig(cwd=spec["cwd"], env=env, launch_args_override=guarded))
         self.tap = SubagentTap(self.codex)
         self.thread = self.handle = None
+        self.actual_model: str | None = None
         self.reconciled_children: set[str] = set()
         self._closed = False
         self._spawn_task = self._close_task = None
@@ -209,6 +210,8 @@ class Runtime:
             params["threadId"] = thread_id
         response = await self.rpc("thread/resume" if thread_id else "thread/start", params)
         self.thread = AsyncThread(self.codex, response["thread"]["id"])
+        actual_model = response.get("model")
+        self.actual_model = actual_model if isinstance(actual_model, str) and actual_model.strip() else None
         self.tap.root = self.thread.id
         return self.thread.id
 
@@ -306,7 +309,8 @@ class Runtime:
                 messages = root_deltas.get(turn_id, {})
                 final_message = final or (answers[-1].get("text", "") if answers else
                                           next(reversed(messages.values()), "")) or final_message
-            return {**next(reversed(completed.values())), "items": items, "final_message": final_message}
+            return {**next(reversed(completed.values())), "items": items, "final_message": final_message,
+                    "actual_model": self.actual_model}
 
         async def watch():
             while True:

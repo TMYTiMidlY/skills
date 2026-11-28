@@ -144,7 +144,7 @@ async def run_goal(args) -> tuple[dict, int]:
         "rpc_timeout": args.rpc_timeout,
     }.items() if value is not None}
     account = {"codex_home": str(args.codex_home)} if args.codex_home is not None else {}
-    summary = {"thread_id": args.resume_thread, "turn_id": None, "status": "error", "final_message": "",
+    summary = {"thread_id": args.resume_thread, "turn_id": None, "actual_model": None, "status": "error", "final_message": "",
                "elapsed_s": 0, "before_limits": None, "after_limits": None, "reconciled_children": []}
     started, runtime, journal = time.monotonic(), None, None
     try:
@@ -155,6 +155,7 @@ async def run_goal(args) -> tuple[dict, int]:
         await runtime.start()
         summary["before_limits"] = await safe_limits(runtime)
         summary["thread_id"] = await runtime.open_thread(args.resume_thread, args.developer_instructions)
+        summary["actual_model"] = runtime.actual_model
 
         def observe(event):
             if journal:

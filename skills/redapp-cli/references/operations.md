@@ -13,7 +13,7 @@ npm ci
 node cli/redapp/index.mjs --help <ENV_ARGS> --agent
 ```
 
-之后把文档里的 `redapp` 替换成 `node "<REPO>/cli/redapp/index.mjs"` 即可。需要全局命令时，可在用户授权的安装范围内从仓库运行 `npm install -g .`。
+直接查看帮助或调试源码时可用该 Node 入口。若要测试受管入口，先完成本地安装，再用 `start --cli "<实际 redapp 可执行路径>"` 选择该源码版本。
 
 ### npm 安装版
 
@@ -56,30 +56,29 @@ npm ls -g redskillhub-upload --depth=0
 
 把入口、包版本、验证时间和结果写入本次操作记录；没有写入流程时留在会话摘要即可。npm 的 `@beta` 是分发标签，`--env beta` 是 API 环境，二者互不替代；安装 beta 包后仍需显式指定 API 环境。
 
-## 登录、取消和退出
+## <a id="managed-cli"></a>受管命令
+
+需要 Linux 的 `systemd --user`、`trash-put`、`uv` 和版本门禁选出的 npm CLI。以同一用户启动。Beta 在 `start` 和子命令之间加 `--env beta`。有自定义网关或来源时，传已核实的 `--api-base` 或 `--source`。托管进程不会直接沿用这些参数的环境变量别名。
 
 ```bash
-redapp login <ENV_ARGS> --agent
-redapp whoami <ENV_ARGS> --agent
-redapp login --cancel <ENV_ARGS> --agent
-redapp logout <ENV_ARGS> --agent
+uv run "<SKILL_DIR>/scripts/redapp_safe.py" start login
+uv run "<SKILL_DIR>/scripts/redapp_safe.py" start whoami
+uv run "<SKILL_DIR>/scripts/redapp_safe.py" status "<TASK_ID>"
 ```
 
-执行前把 `ENV_ARGS` 按触发口令处理：Beta 替换为 `--env beta`，默认口令删除该占位符。不要把尖括号占位符原样交给 shell。
+- prod 默认写回 `~/.skillhub-upload/credentials.json`，beta 使用其下的 `beta` 目录。`SKILLHUB_UPLOAD_HOME` 仅用于指向本次实际获授权的凭据根目录。保留同目录原子替换能力，禁止用单文件挂载或复制真实凭据规避写回。此类故障先修正运行环境，避免服务端已轮换但本地落盘返回 `EBUSY`。
+- 封装串行管理同一凭据目录。查询到已有任务时继续原任务，避免同一凭据由 CLI、MCP 或其他进程同时刷新。
+- `whoami` 返回本地 `credentials.loggedIn` 和可用的脱敏账号元数据。业务结果以目标接口的 `RESULT_JSON` 为准。`CREDENTIAL_WRITE_UNSAFE` 表示刷新或换取之前的复检失败。检查目录及原任务，不自动重试写入。
+- 用户明确取消时，停止回执中的原用户服务并回读状态。涉及远端写入时先核对结果。上游 `login --cancel` 清理待授权状态，`logout` 会清除与 Skill CLI 共享的当前环境凭据，这两步各自按用户授权执行。
 
-- 实际请求会复用凭证或自动续期；无需每条命令前重新登录。
-- prod 状态在 `~/.skillhub-upload`，beta 在 `~/.skillhub-upload/beta`；`SKILLHUB_UPLOAD_HOME` 可替换共同根目录。
-- `whoami` 只证明本地登录状态，不证明目标接口授权。
-- `login --cancel` 取消待处理设备授权；`logout` 删除同环境的共享本地凭证，也影响 Skill CLI。不要为验证退出而清掉用户当前登录，可在隔离的测试状态目录验证。
-- CLI 的小红书 token 与 npm 发布 token 是两套鉴权。`npm login` 不能修复小工具 API 的权限错误。
+## <a id="authorization-handoff"></a>授权交接
 
-## 跨 Agent 展示登录和预览
+1. 登记封装返回的 `taskId`、`service`、环境和 `expiresAt`。确认状态为 `awaiting_authorization` 且 `serviceActive: true`，再在私有交接渠道运行 `status "<TASK_ID>" --show-prompt`。
+2. 一次交付 `userCode`、`authorizeH5Url`、`qrCodePath` 对应的可扫附件和 `expiresAt`。这是随包 `mcp-server.mjs` 的四项交接要求。封装要求网页授权字段为 HTTPS，禁止用二维码解出的 `xhsdiscover://` 替代。旧版 1.0.6 使用与提示字段相符的同一待授权状态中的 `expiresAtMs`，转换为带时区的绝对截止时间。
+3. 缺字段、二维码不可访问、授权过期或原轮询停止时，暂缓交付。配对码和 H5 链接只通过受控私有渠道交给本次授权者，禁止进入普通日志、长期回执或公共图床。
+4. 用户完成授权后继续 `status "<TASK_ID>"`。登录要有成功的 `RESULT_JSON`。出现授权提示后还须核对 `credentialsWritten: true`。通过业务命令发起授权时，继续核对该命令的结果。仅扫码、服务存活或退出码成功均不足以宣告完成。
 
-- 能渲染本地图片：用当前 Agent 的图片能力展示返回的 `qrCodePath`；先确认文件存在，使用绝对路径。不要声称“二维码已展示”却只输出文件名。
-- 不能渲染本地图片：给出可打开的绝对路径，同时提供返回的 `authorizeH5Url`，说明需在手机浏览器打开；字段未返回时不要编造链接。无法访问 Agent 所在机器文件的远程客户端优先用返回的手机授权链接，不把登录二维码上传公共图床。
-- 登录进程使用能保留会话并增量读取输出的执行方式。出现 PROMPT 后立即交给用户扫码，继续等待同一进程的 RESULT_JSON；不能把工具返回 session ID 或用户说“已扫码”当作登录成功。环境不能维持进程时明确交接用户在本地终端完成该命令，不能后台反复启动登录。
-- 用户明确取消或本次进程返回超时/取消后结束等待；需要再次登录时才启动新流程，不复用失效授权链接。
-- 预览同理：展示返回的二维码及 `previewUrl`，不能展示图片时给出路径和链接。二维码生成失败但 URL 已存在时，只补本地展示，不再次调用 preview。送审流程必须提供可扫描二维码并取得用户明确的预览通过反馈；只有链接或二维码生成成功不能满足此条件。除非用户明确确认手机预览通过，不报告“手机验证通过”。
+业务预览的二维码、链接及真机验收见[真机预览](workflows.md#phone-preview)。
 
 ## 接口错误与复测
 
@@ -91,7 +90,7 @@ redapp logout <ENV_ARGS> --agent
 | `HTTP 404` | 核对实际域名、泳道、方法和路径。HTTP 200 中的业务 code 403 与 HTTP 404 分开记录。 |
 | `HTTP 500` / `REQUEST_FAILED` | 只读查询可按用户要求重试；写入先核对是否已生效。不要把服务器异常当成参数问题自行改 payload。 |
 | `AUTH_REQUIRED` | 检查同环境登录和接口授权；不退回 Cookie。 |
-| `INVALID_ARGS` / `LOCAL_VALIDATION_FAILED` | 依据具体错误修正命令、JSON 或素材。 |
+| `INVALID_ARGS` / `LOCAL_VALIDATION_FAILED` | 核对命令、JSON 或素材。托管回执保留错误码，原始错误文本可能含敏感数据。 |
 | 确认哈希不匹配 | 账号、环境、网关、输入或文件发生变化，重新 dry-run。 |
 | `OUTCOME_UNKNOWN` | 停止自动重试，查询 list/status/history 核对；查不到不能直接等同于未写入。 |
 
