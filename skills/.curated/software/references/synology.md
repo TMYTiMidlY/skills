@@ -186,7 +186,7 @@ PersistentKeepalive = 25
    - **确认 TUN 就绪**：检查 `/sys/class/misc/tun/dev` 是否为 `10:200`（缺失时依次尝试 `modprobe tun` 与 `insmod /lib/modules/tun.ko`），若 `/dev/net/tun` 不存在则执行 `mknod /dev/net/tun c 10 200`，再以小写比对 `stat -c '%t:%T'` 为 `a:c8`。
    - **迁移私钥至非共享私有目录并清空暂存**：创建 `root:root`、`0700` 的 `/usr/local/etc/<project>`，加目录锁防并发；将 `/docker/<project>/wireguard/wg0.conf` 移至 `.wg0.conf.pending`，设为 `root:root`、`0600` 后原子改名为 `wg0.conf`，再 `rmdir` 删除已空的暂存目录，确认共享目录下不再保留任何私钥副本。
    - **校验镜像并启动容器**：核对镜像 tar 的 SHA-256 后执行 `docker load` 与 `docker compose -f <proj>/compose.yaml -p <project> up -d`，等待数秒后按固定安全文案白名单检查容器日志中的接口就绪标记，并核验 `docker inspect` 状态为 `true`（running）。
-3. **重启持久化配置**：在 DSM「控制面板 → 任务计划」配置一条**开机触发、`root` 执行**的 TUN 初始化脚本确保冷启动后 `/dev/net/tun` 就绪，完成端到端网络验收并确认冷启动时序后，再将 `compose.yaml` 中的 `restart: "no"` 改为 `restart: unless-stopped`。
+3. **重启持久化配置**：在 DSM「控制面板 → 任务计划」配置一条**开机触发、`root` 执行**的 TUN 初始化脚本，或在 DSM 7.2 `pkg-rclocal.service` 自动扫描的 `/usr/local/etc/rc.d/` 下放置幂等的 `0755` 启动脚本（实现 `start|stop`：加载 `tun` 模块、缺失时 `mknod /dev/net/tun c 10 200`，并在目标容器未运行时兜底 `docker start`）。完成端到端网络验收后，将 `compose.yaml` 中的 `restart: "no"` 改为 `restart: unless-stopped`；若当前正经由该 WireGuard 隧道通过 SSH 操作 NAS，可配合 `docker update --restart unless-stopped <容器名>` 就地更新运行中容器的重启策略，避免重建容器导致隧道与 SSH 中断。
 
 ### <a id="hub-acl-collaboration"></a>中心节点热加载与转发白名单 ACL
 
@@ -216,7 +216,10 @@ COMMIT
 
 隧道连通后，`<NAS_WG_IP>` 可直接承载 SMB（`445/tcp`）、SSH（`22/tcp`）、DSM（`5000`/`5001`）以及宿主机发布的容器端口。在 DSM「控制面板 → 终端机和 SNMP」启用 SSH 后，管理员账号 `<NAS_USER>` 可直接登录并在需要宿主机级检查时使用 `sudo`。
 
-- 优先为 `<NAS_USER>` 配置 SSH 公钥认证与 `~/.ssh/config` 别名（密钥管理、主机指纹校验与复用配置见 [SSH](ssh.md)）。
+- 优先为 `<NAS_USER>` 配置 SSH 公钥认证与 `~/.ssh/config` 别名（密钥管理、主机指纹校验与复用配置见 [SSH](ssh.md)）。推送公钥后将家目录及 `.ssh` 权限收紧为 `chmod 755 ~ && chmod 700 ~/.ssh && chmod 600 ~/.ssh/authorized_keys`，确保满足 OpenSSH `StrictModes` 校验。
+
+> 在 `DS923+`、`DSM 7.2.2-72806` 上实测，`ssh-copy-id` 写入公钥成功后首次公钥登录仍可能返回 `Permission denied (publickey,password)`，原因在于群晖用户家目录默认带有组/全局写权限而触发 `sshd` 的 `StrictModes` 拒绝；执行上述权限收紧命令后公钥认证立即生效。
+
 - 跨机自动化需要非交互 `sudo` 时，通过受控凭据注入机制传递密码，不将密码写入脚本、命令参数或终端历史。
 
 ### <a id="linux-file-clients"></a>Linux 客户端文件访问（rclone 与目录挂载）
