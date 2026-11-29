@@ -43,7 +43,7 @@ description: 仅当用户明确指定当前会话作为 superagent 协作前台�
 
 ## <a id="user-translation"></a>面向用户的转述
 
-用用户熟悉的任务目标说明结果、验证范围和待决事项，交付物给出完整路径。仅在排查或恢复需要时附内部标识。见[面向用户的转述](references/collaboration.md#user-translation)。
+面向用户回复和转述时，用完整、自然的语言讲清对象和动作，严禁电报体和自造的生硬缩略简称。用用户熟悉的任务目标说明结果、验证范围和待决事项，交付物给出完整路径。仅在排查或恢复需要时附内部标识。见[面向用户的转述](references/collaboration.md#user-translation)。
 
 ## <a id="shared-issue-panel"></a>协作面板与外部协作者
 
