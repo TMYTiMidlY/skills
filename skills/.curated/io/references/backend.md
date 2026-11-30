@@ -40,7 +40,7 @@ storcli64 /c0/eall/sall show     # 物理盘：Med 列才是真的介质类型�
 | 顺序 | 106 MB/s | **34 MB/s** | 3.1× |
 | 随机（QD=32） | 1,462 IOPS | **646 IOPS** | 2.3× |
 
-链路是全双工千兆，上下行对称，[网络本身解释不了这个差距](#link-ceiling)。所以不对称指向**磁盘阵列的写惩罚**。
+校验型阵列的写惩罚可解释一部分读写差异。即使链路是全双工千兆，仍需核对[两侧接口和协议栈](#link-ceiling)及阵列计数，才能归因。
 
 带校验的 RAID（RAID5 / RAID6，以及各家 NAS 的混合 RAID 变体）每写一小块数据，实际要做四件事：读旧数据、读旧校验、算新校验、写回两份。所以随机写天然比读慢好几倍。不带校验的 RAID10 没有这个问题，代价是容量减半。
 
@@ -120,63 +120,51 @@ NAS 后端阵列 → iSCSI Target/LUN → 千兆以太网 → Windows iSCSI Init
   → wsl --mount --bare → WSL2 里的 /dev/sdX（整盘 ext4、无分区表）→ 容器数据卷
 ```
 
-本篇针对 `<NAS>` 的 fio 全部在最右端（WSL2 里的 `/dev/sdX` 及其上的文件系统）跑，所以：
-
-- 「网络往返 0.95 ms」严格说是**以太网加 iSCSI 协议栈加 Windows 初始化器加 WSL2 虚拟块设备**的合计往返，是纯网络延迟的**上界**。
-- 这反而让结论更硬：整串中间层加起来才 0.95 ms，而磁盘要 23.5 ms，[瓶颈归属](#bottleneck-attribution)不会因为分层没拆干净而翻转。
+历史 fio 测量从 WSL2 的块设备或其文件系统发起。空洞读的 0.95 ms 包含客户端虚拟块设备、
+iSCSI 协议栈、网络及存储端处理。用它作为[同一链路上的快速路径对照](#bottleneck-attribution)。
 
 链路长还带来一类与性能无关、却容易被当成性能问题的故障：中间任何一层的地址或设备名变了，块设备直接从 WSL 里消失，看起来像"存储挂了"。这类排查（NAS 换 IP 后 iSCSI 登录死锁、端口探测出现假阳性、Windows 持久化目标钉死旧地址）见 `mess` skill 的 NAS / iSCSI 已知坑章节。
 
 ### <a id="link-ceiling"></a>链路的理论上限与延迟构成
 
-千兆以太网理论 125 MB/s，扣掉以太网 / IP / TCP / iSCSI 各层封装，实际上限约 112 MB/s。它同时给出两个约束：
-
-- **带宽上限**：单条千兆链路的顺序吞吐不可能超过约 112 MB/s
-- **每次往返的延迟**：请求发出到响应回来的固定开销，与传输量无关；QD=1 的小块随机 I/O 完全被它支配
-
-而链路是**全双工**的，上下行各跑各的——所以读写速度不对称时，[不能赖网络](#raid-write-penalty)。
-
-要判断「网慢还是盘慢」，得有办法把这两段拆开，就是下一节。
+千兆以太网的标称速率为 125 MB/s。计入以太网、IP、TCP 和 iSCSI 封装后，这条链路的有效数据
+吞吐上限估计在 112 MB/s 左右。用接口吞吐和实际协议配置复核，特别注意 MTU、方向性拥塞及主机
+协议栈开销。全双工支持双向同时传输，实测读写差异仍需分别检查网络路径和[阵列写入开销](#raid-write-penalty)。
 
 ### <a id="hole-read"></a>精简置备空洞读法
 
-前提是 LUN 用了**精简置备**（thin provisioning，声明 3 TB 但只按实际用量占空间）。这时：
+精简置备 LUN 的未分配区可能由后端快速返回零。用阵列或 LUN 的分配映射确认两个区间，并用后端
+I/O 和缓存计数核对实际路径。逻辑偏移超过已用容量无法确认该区间未分配。已分配区也可能命中缓存。
 
-- **读已经写过的区域** → 数据要从物理盘取出来 → 走完整链路（网络 + 磁盘）
-- **读从没写过的区域** → 存储端直接返回一堆零，压根不碰盘 → **只测网络和协议**
-
-两者一减，磁盘的贡献就浮出来了：
+仅在明确获准读取的 LUN 上测试。先核对块设备、总容量、扇区对齐、两段偏移和范围，保证每次读取都
+留在已核实的区间内。将设备填入 `DEVICE`，分别把区间起点填入 `ALLOCATED_OFFSET` 和
+`UNALLOCATED_OFFSET`，把两个区间共同可用的长度填入 `RANGE_SIZE`。
 
 ```bash
-# 已分配区（含磁盘）
-fio --name=a --filename=/dev/sdX --rw=randread --bs=4k \
-    --iodepth=1 --direct=1 --offset=0 --runtime=15 --time_based
-
-# 未分配区（纯网络往返）—— offset 挑一个远超已用量的位置
-fio --name=b --filename=/dev/sdX --rw=randread --bs=4k \
-    --iodepth=1 --direct=1 --offset=2500G --runtime=15 --time_based
+test -b "${DEVICE:?请先确认获准读取的 LUN}" || exit 1
+: "${ALLOCATED_OFFSET:?请先核对已分配区偏移}" "${UNALLOCATED_OFFSET:?请先核对未分配区偏移}"
+: "${RANGE_SIZE:?请先核对共同测试范围}"
+fio --name=allocated --filename="$DEVICE" --rw=randread --bs=4k \
+    --readonly --allow_file_create=0 --iodepth=1 --direct=1 \
+    --offset="$ALLOCATED_OFFSET" --size="$RANGE_SIZE" --runtime=15 --time_based || exit 1
+fio --name=unallocated --filename="$DEVICE" --rw=randread --bs=4k \
+    --readonly --allow_file_create=0 --iodepth=1 --direct=1 \
+    --offset="$UNALLOCATED_OFFSET" --size="$RANGE_SIZE" --runtime=15 --time_based
 ```
 
 ### <a id="bottleneck-attribution"></a>分离结果与瓶颈归属
 
 `<NAS>` 上的结果（LUN 名义 3 TB、实用 435 GB）：
 
-| 4K 随机读 | 已分配区 | 未分配区 | 差值的含义 |
-|---|---|---|---|
-| 单次延迟 | **24.46 ms** | **0.95 ms** | **磁盘寻道约 23.5 ms** |
-| QD=32 时的 IOPS | **1,462** | **21,994** | 磁盘比网络慢 **15 倍** |
+| 指标 | 已分配区 | 未分配区 |
+|---|---|---|
+| 4 KiB 随机读单次延迟 | 24.46 ms | 0.95 ms |
+| 4 KiB 随机读 QD=32 的 IOPS | 1,462 | 21,994 |
+| 顺序读 | 106.1 MB/s | 112.5 MB/s |
 
-一眼就清楚了：
-
-- 网络往返只要 0.95 ms（含 [Windows 初始化器与 WSL2 那几层](#link-composition)），对千兆网来说非常正常，**网络延迟不是问题**
-- 磁盘寻道 23.5 ms，比典型 7200 转硬盘（8–12 ms）还慢，**这才是瓶颈**
-- 网络加协议能扛 22,000 IOPS，实际负载峰值才 1,462——**存储设备的 CPU 也有 15 倍余量，同样不是瓶颈**
-
-> 关于 CPU 那条的置信度：零填充读在存储端可能走了捷径，所以 22,000 是「协议处理能力上限」而不是「满负载 CPU 实测」。但余量这么大，足以排除 CPU。
-
-顺序读那边是另一个故事：未分配区跑到 112.5 MB/s，已分配区 106.1 MB/s，两者只差 6%——**顺序读几乎跑满了千兆网，磁盘没拖后腿**，且 112.5 MB/s 正好贴在[上面算的链路上限](#link-ceiling)上。
-
-所以同一套存储，**顺序读卡在网络，随机读卡在磁盘**。想提顺序吞吐得换万兆或多路径；想提随机性能得换介质，网络怎么升都没用。
+约 23.5 ms 是两种读路径的端到端差值，其中可能包括介质访问、排队和后端处理。快速路径的 IOPS
+不能用于估计存储端 CPU 余量。顺序读更接近[链路估算上限](#link-ceiling)，链路带宽是可优先
+验证的假设。复测同时记录链路利用率、后端 I/O、两端 CPU、缓存状态和实际队列深度。
 
 ### <a id="qd-sweep"></a>队列深度扫描下的顺序读
 
@@ -188,6 +176,7 @@ fio --name=b --filename=/dev/sdX --rw=randread --bs=4k \
 | QD=8 | 105 MB/s |
 | QD=32 | 106 MB/s |
 
-从 QD=1 到 QD=32，fio 顺序读提高了约 36%。早期 `dd` 测得 76 MB/s，接近这次 fio 的 QD=1 读数。两者的实际设备队列深度需要各自核对。
+从 QD=1 到 QD=8，fio 顺序读提高了约 35%，到 QD=32 提高了约 36%。早期 `dd` 测得 76 MB/s，
+接近这次 fio 的 QD=1 读数。两者的实际设备队列深度需要各自核对。
 
 QD=8 后吞吐接近平台期，读数也接近[估算的千兆链路上限](#link-ceiling)，因此链路带宽是优先验证的假设。要确认瓶颈，复测时同时记录链路利用率、fio 实际队列深度分布、设备吞吐和延迟、CPU 与限速设置。见[队列深度的语义与瓶颈判读](benchmark.md#queue-depth)。

@@ -36,10 +36,11 @@ PostgreSQL 的 WAL 顺序写入，事务提交不要求同步刷出所有被修�
 
 下面是 Linux 文件系统上的独立微基准，不是 PostgreSQL 事务模拟器。**写测试只允许在获准的专用临时目录运行，不得指向现有业务文件、PGDATA 或裸块设备。** 先确认空间、负载窗口和实际 `fio --version`；同名的其他程序不能代替 Flexible I/O Tester。
 
-先把 `BENCH_ROOT` 设置为已存在、允许测试的目录。样例使用 1 GiB，只用于展示方法；它不保证超过机器或存储端的缓存容量。准备阶段必须成功后，才能单独运行后面的测量：
+先把 `BENCH_ROOT` 设置为已存在、允许测试的目录。样例使用 1 GiB，只用于展示方法；它不保证超过机器或存储端的缓存容量。准备成功后，在同一个 shell 运行测量。换 shell 时，重新设置 `BENCH_ROOT`，并把 `bench` 指向准备阶段打印的专用目录。
 
 ```bash
 bench=$(mktemp -d "${BENCH_ROOT:?请先设置获准的测试目录}/.fio-bench.XXXXXX") || exit 1
+printf 'fio 专用目录：%s\n' "$bench"
 fio --name=prepare --filename="$bench/data" --rw=write --bs=1m \
     --size=1G --ioengine=psync --direct=0 --end_fsync=1 || exit 1
 ```
@@ -47,8 +48,14 @@ fio --name=prepare --filename="$bench/data" --rw=write --bs=1m \
 准备阶段实际写入文件，不能只用 `truncate` / `fallocate` 创建逻辑大小后就拿空洞读数当磁盘读取能力。压缩、去重或精简置备后端还需核对物理分配与数据可压缩性；实际写过不等于已经排除所有服务端缓存。
 
 ```bash
+root=$(realpath -e -- "${BENCH_ROOT:?请先设置获准的测试目录}") || exit 1
+bench=$(realpath -e -- "${bench:?请先确认准备阶段创建的专用目录}") || exit 1
+[[ -d $bench && ${bench%/*} == "${root%/}" && ${bench##*/} == .fio-bench.* ]] || exit 1
+[[ -f "$bench/data" && ! -L "$bench/data" ]] || exit 1
+sync_file=$(mktemp -- "$bench/sync-data.XXXXXX") || exit 1
+
 # 小块顺序写 + 每次写后 fsync；观察 write 和 sync 各自的延迟
-fio --name=sync-write --filename="$bench/sync-data" --size=1G \
+fio --name=sync-write --filename="$sync_file" --size=1G \
     --rw=write --bs=8k --ioengine=psync --direct=0 --fsync=1 \
     --runtime=60 --time_based --output-format=json
 
@@ -83,7 +90,7 @@ fio --name=seqread --filename="$bench/data" --size=1G \
 
 提高深度后吞吐上升，只说明此前并发没有充分利用整条路径；吞吐不再上升，只说明这组条件下出现平台期。平台期可能来自链路带宽、设备 IOPS、CPU、锁、限速或根本没有达到设定深度，要结合带宽、设备和 CPU 计数定位。排队还可能继续抬高尾延迟，因此最高吞吐点不一定适合业务。
 
-`dd` 的同步用户态调用不等于底层设备始终 QD=1：预读、回写和内核拆分请求也会影响设备队列。历史案例里 QD=1 到 QD=8 的顺序读增加约 36%，只能说明那组 fio 条件下增加并发有效，不能把所有 `dd` 测量统一“校正”36%。
+`dd` 的同步用户态调用与底层设备队列深度是两项观测值。预读、回写和内核拆分请求也会影响设备队列。历史 fio 顺序读从 QD=1 的 78 MB/s 增至 QD=8 的 105 MB/s（约 35%），QD=32 为 106 MB/s（约 36%）。该增幅只适用于那组 fio 条件。
 
 > 依据：[fio 3.39 · I/O depth](https://github.com/axboe/fio/blob/fio-3.39/HOWTO.rst)。对应历史数值见[队列深度扫描](backend.md#qd-sweep)。
 
@@ -101,13 +108,16 @@ fio --name=seqread --filename="$bench/data" --size=1G \
 
 常规块读写任务不能替代创建、`stat`、遍历和删除测试。元数据操作可能由客户端缓存、服务端缓存或协议批处理完成，不能一概折算为“一次操作一次网络往返”。
 
-下面仅测专用临时目录中的创建耗时。命令失败时不报告成功耗时；GNU `date` 的纳秒格式不适用的平台应换用本机单调时钟计时工具。
+下面测专用临时目录中的创建耗时。命令失败时停止计时。GNU `date` 的纳秒格式不适用时，或需排除系统校时影响时，使用本机单调时钟计时工具。
 
 ```bash
 d=$(mktemp -d "${BENCH_ROOT:?请先设置获准的测试目录}/.mount-bench.XXXXXX") || exit 1
-start=$(date +%s%N)
-for i in $(seq 1 200); do touch "$d/f$i" || exit 1; done
-end=$(date +%s%N)
+printf '元数据专用目录：%s\n' "$d"
+start=$(date +%s%N) || exit 1
+for ((i = 1; i <= 200; i++)); do touch "$d/f$i" || exit 1; done
+end=$(date +%s%N) || exit 1
+[[ $start =~ ^[0-9]+$ && $end =~ ^[0-9]+$ ]] || exit 1
+((end >= start)) || exit 1
 echo "create_ms=$(( (end-start)/1000000 ))"
 trash-put "$d"
 ```
