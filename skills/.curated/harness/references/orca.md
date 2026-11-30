@@ -50,9 +50,23 @@ Herdr、Ovis、Zellij 的部分 Web 接入可由 Caddy 代持上游会话。Orca
 
 1. **先从裸 HTTPS 首页完成 OAuth。** 在要配对的浏览器中打开 `https://<orca.user.example.com>/`，地址不带 `#pairing=...`。完成 `caddy-security` 登录并回到该站点，看到 Orca 的连接界面。若首次访问带配对片段，OAuth 的 302 `Location` 没有自己的片段时，浏览器按 RFC 9110 会把原片段继承到跳转目标，可能让外站登录页读取配对秘密。[RFC 9110 §10.2.2](https://www.rfc-editor.org/rfc/rfc9110.html#section-10.2.2)
 2. 在服务端用该实例所属的 Linux 用户和同一数据根执行 `orca-ide pair --address wss://<orca.user.example.com>`。在已通过 OAuth 的同一浏览器配置中打开输出的 `https://<orca.user.example.com>/web-index.html#pairing=...`，等 Orca 连接到宿主。配对链接按设备凭据保管。
-3. 在支持 WebCrypto 和 IndexedDB 的 HTTPS 浏览器中，Orca 会为该站点持久化不可导出的设备密钥。重新打开同一浏览器和站点时，Caddy 会话过期就重新完成 OAuth，随后 Orca 用保存的设备身份自动重连。换浏览器配置、清理站点数据或重置主机身份后，需要重新配对。
+3. 在支持 WebCrypto 和 IndexedDB 的 HTTPS 浏览器中，Orca 会为该站点持久化不可导出的设备密钥。换浏览器配置、清理站点数据或重置主机身份后，需要重新配对。
 
 > [CLI 输出浏览器配对链接](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/cli/server/pair.ts#L34-L81)、[浏览器导入配对信息](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/renderer/src/web/main.tsx#L35-L82)、[浏览器设备密钥与兼容处理](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/renderer/src/web/runtime/security/web-runtime-device-key-migration.ts#L12-L49)。
+
+### <a id="pairing-lifetime"></a>配对后的有效期
+
+直连（`local-only`）手机 App 和 HTTPS 浏览器完成持久配对后，Orca 的设备授权**没有固定到期日**，长期不用也不会自动失效。直连 App 将换发凭据存入原生 SecureStore，iOS 使用 Keychain。浏览器用 IndexedDB 保存 WebCrypto 生成的 Ed25519 私钥，用 `localStorage` 保存连接环境。Zellij Web 的会话令牌有固定有效期，Orca 的持久配对无需通过修改设备注册表或数据库来延长。
+
+> [Orca 的设备授权校验](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/main/runtime/rpc/server/pairing/device-entry.ts#L94-L195)、[手机端凭据存储](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/mobile/src/host-credentials/host-device-token-store.ts#L21-L42)、[浏览器的 Ed25519 密钥](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/renderer/src/web/runtime/security/web-device-key.ts#L20-L65)、[浏览器的连接环境](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/renderer/src/web/pairing/web-runtime-environment.ts#L84-L100)、[Zellij v0.43.1 的 Web 会话有效期](https://github.com/zellij-org/zellij/blob/v0.43.1/zellij-utils/src/web_authentication_tokens.rs#L125-L195)。
+
+`caddy-security` 的 OAuth Cookie 到期只需重新登录 OAuth。同一浏览器配置和站点保留 Orca 配对数据时，登录后会自动重连。移动端 Safari 的普通标签页受 WebKit ITP 影响，累计使用 Safari 7 天且期间未与该站点交互，可能清理 `localStorage` 和 IndexedDB，届时需要重新配对。添加到主屏幕并作为独立 Web App 打开时，其第一方存储与 Safari 独立，并享受这项清理豁免。原生 Orca Mobile App 不受这项限制。
+
+> [WebKit 的 7 天存储规则](https://webkit.org/blog/10218/full-third-party-cookie-blocking-and-more/)、[主屏 Web App 豁免与存储隔离](https://webkit.org/tracking-prevention/#home-screen-web-application-domain-exempt-from-itp)。
+
+尚未使用的桌面 UI 邀请有单独时限，手机为 10 分钟，Web 或桌面客户端为 1 小时。无头 CLI 的直连邀请默认无固定时限。Relay 恢复凭据仅用于 Relay 模式，有 30 天滑动窗口，Relay 确认使用仍有效的当前凭据后可续期。
+
+> [桌面与无头邀请时限](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/main/runtime/rpc/server/pairing/pairing-offer-expiry.ts#L11-L49)、[Relay 恢复凭据的时限](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/cloud/packages/relay-contract/src/protocol-limits.ts#L8-L17)、[Relay 续期条件](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/cloud/apps/relay/src/credentials/credential-store.ts#L596-L666)。
 
 ## <a id="mobile-pairing"></a>Orca Mobile 接入
 
@@ -135,9 +149,10 @@ orca-ide account select --agent codex --account '<account-id>'
 
 > [Codex 原生热切换](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/docs/site/content/docs/agents/codex-hot-swap.mdx#L5-L36)、[账号命令](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/cli/specs/account.ts#L5-L55)、[添加账号时单独登录](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/cli/accounts/account.ts#L192-L220)。
 
-**第三方模型提供商。** 按 `CODEX_HOME` 区分的 `codex-*` 包装器不会自动注册成独立 Agent。Settings → Agents 下的 Command Override 只有一个全局 Codex 槽位，适合替换该内置入口。需要同时使用多个既有包装器时，从普通 Orca 终端窗格运行它们，可用官方 Quick Commands 保存并复用各自的命令。
+**第三方模型提供商。** 按 `CODEX_HOME` 区分的 `codex-*` 包装器不会自动注册成独立 Agent。Settings → Agents 下的 Command Override 只有一个全局 Codex 槽位，适合替换该内置入口。要复用多个包装器，用 Quick Commands 的 **Terminal（终端）** 模式保存各自的命令。运行时在交互式终端窗格中打开 Codex TUI，效果与直接执行 `codex-*` 相同。原生结构化 Chat 的气泡界面有独立入口。网页标签栏和手机会话菜单的快捷入口只在 Git 工作树会话显示，普通文件夹工作区不显示。将 **Saved on（保存于）** 设为配对宿主，网页和手机 App 才能共用这份命令列表。
 
 > [Codex 的默认探测命令](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/shared/agent-launch/catalog/tui-agent-config.ts#L64-L72)、[按 Agent 保存命令设置](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/shared/settings/global-settings-types.ts#L374-L405)、[Quick Commands](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/docs/site/content/docs/terminal.mdx#L170-L176)。
+> [网页快捷入口的工作树限制](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/renderer/src/components/tab-bar/quick-commands/TabBarQuickCommandsButton.tsx#L156-L174)、[手机会话菜单](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/mobile/src/session/MobileSessionHeaderMoreMenu.tsx#L63-L75)、[按所选宿主保存](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/renderer/src/components/settings/quick-commands/QuickCommandsPane.tsx#L235-L250)、[手机读取宿主命令](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/mobile/src/terminal/quick-commands/mobile-quick-command-operations.ts#L11-L29)。
 
 ## <a id="skills"></a>Skill 发现、管理与运行时加载
 
