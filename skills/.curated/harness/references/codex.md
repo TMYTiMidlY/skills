@@ -1307,6 +1307,20 @@ cc-switch 的 provider 数据和持久目录是两个维护位置。直接启动
 
 > 2026-10-22 的实测范围包括空凭据初始化、共享链接 / 配置检查、shell 入口和原生帮助、未登录状态，以及既有配置和默认 provider 未变化的核验；未代用户登录，也未验证登录后的模型请求或所有 resume / 并行场景。
 
+### <a id="orca-shared-oauth"></a>Codex 与 Orca 共用 OAuth 账号
+
+- **不使用 Orca。** 各 OAuth 账号使用独立 `$CODEX_HOME`，各自保留普通文件 `auth.json`。用软链共享 `~/.codex` 下的 `config.toml`、`sessions`、`archived_sessions`、`rollout-migrations`、`thread-writer-locks` 和 `AGENTS.md`。
+- **与 Orca 共用 OAuth 账号。** 保留 `~/.codex` 作为 `System default` 和公共配置编辑源。其余 OAuth 账号使用 Orca 受管的 `<userData>/codex-accounts/<uuid>/home`。外部 CLI 和 Python SDK 通过只存入口映射与校验信息的注册表取得规范真路径，旧路径可保留为整目录软链。
+
+在各端独立登录、Orca 受管目录加外部注册表、修改 Orca 以支持外部目录三种方案中，单机共存优先采用受管目录加轻量注册表。沿用原版 Orca，每号只维护一份活跃凭据。
+
+1. Codex `0.172.0` 对显式 `CODEX_HOME` 执行 `canonicalize()`，整目录软链与规范真路径命中同一份 `auth.json` 和 `auth.lock`。
+   Unix socket 路径过长时保持 `daemon_auto_start = false`。锁的范围见[刷新令牌轮换与目录共享](#codex-oauth-rotation)。
+2. 统一编辑 `~/.codex/config.toml`，由 Orca 在启动准备时镜像公共设置。外部入口读取当时的镜像。禁止把受管目录的 `config.toml` 或 `hooks.json` 改成软链。
+3. 注册表校验目标目录、归属标记和普通文件 `auth.json`。任一项缺失或校验失败就报错，禁止静默回退到 `~/.codex`。
+4. 移交前先停止旧目录的所有写入，经 Orca 本地 owner RPC `accounts.addCodexFromHome` 一次性导入有效登录。
+   成功后立即封存旧目录并切换入口，可免重新登录并避免两份凭据同时刷新。严禁对移交后的旧授权执行 `codex logout`。
+
 ## <a id="subscription-auth"></a>订阅登录凭据
 
 复用 Codex 订阅登录时，先确认身份从哪里取得、谁负责更新以及调用方会写回什么。通过 SDK 运行完整 Codex runtime 的接法见 [现有登录态与多账号目录](#sdk-auth)；下面介绍图片代理等外部组件接入时的凭据结构与刷新边界。能读取一份登录材料，只说明取得了凭据，不等于它适用于任意 OpenAI 端点，也不等于可以让多个程序独立刷新同一授权。

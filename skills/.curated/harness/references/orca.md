@@ -85,6 +85,12 @@ Herdr、Ovis、Zellij 的部分 Web 接入可由 Caddy 代持上游会话。Orca
 
 > [桌面与无头邀请时限](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/main/runtime/rpc/server/pairing/pairing-offer-expiry.ts#L11-L49)、[Relay 恢复凭据的时限](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/cloud/packages/relay-contract/src/protocol-limits.ts#L8-L17)、[Relay 续期条件](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/cloud/apps/relay/src/credentials/credential-store.ts#L596-L666)。
 
+公网反代可按准确 Host 匹配，仅向 Orca 返回的 HTML 响应追加 `Content-Security-Policy`。
+用 `connect-src wss://<host> https://<host> blob: data:` 将页面的 WebSocket 和 Fetch 网络目标限制在本站，
+同时保留图片预览和富文本读取所需的本地 `blob:` 与 `data:`。策略只作用于该 Orca 站点。
+也可在 OAuth 门禁后通过受限 Unix socket 提供 `/pair`，用 `SO_PEERCRED` 核验代理进程身份，仅通过同源 POST 签发，返回带 `Cache-Control: no-store` 的 JSON。
+若 `/web-index.html` 的 3xx OAuth 响应在 `Location` 中缺少片段，补上 `#orca-login`，防止浏览器把配对片段继承到登录地址。
+
 ## <a id="mobile-pairing"></a>Orca Mobile 接入
 
 已自建公网双层 Caddy，希望手机无需加入私网且不依赖 Orca Cloud 时，优先选自有域名上的专用 WebSocket 路径，代价是为该路径开放有限的公网升级入口。希望所有自有站点流量都经过 Caddy OAuth，且主机和手机能稳定连接 Orca Cloud 时，可走官方 Relay。手机已接入 Tailscale 或 WireGuard 时，可直接连接 Orca 公布的私网地址，回环绑定的服务可由私网代理转发。
@@ -192,6 +198,8 @@ orca-ide account select --agent codex --account '<account-id>'
 ```
 
 > [Codex 原生热切换](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/docs/site/content/docs/agents/codex-hot-swap.mdx#L5-L36)、[账号命令](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/cli/specs/account.ts#L5-L55)、[添加账号时单独登录](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/cli/accounts/account.ts#L192-L220)。
+
+已有 OAuth 登录需要与外部 CLI 或 Python SDK 共用时，按[Codex 与 Orca 共用 OAuth 账号](codex.md#orca-shared-oauth)移交并统一账号入口。
 
 **第三方模型提供商。** 按 `CODEX_HOME` 区分的 `codex-*` 包装器不会自动注册成独立 Agent。Settings → Agents 下的 Command Override 只有一个全局 Codex 槽位，适合替换该内置入口。要复用多个包装器，用 Quick Commands 的 **Terminal（终端）** 模式保存各自的命令。运行时在交互式终端窗格中打开 Codex TUI，效果与直接执行 `codex-*` 相同。原生结构化 Chat 的气泡界面有独立入口。网页标签栏和手机会话菜单的快捷入口只在 Git 工作树会话显示，普通文件夹工作区不显示。将 **Saved on（保存于）** 设为配对宿主，网页和手机 App 才能共用这份命令列表。
 
