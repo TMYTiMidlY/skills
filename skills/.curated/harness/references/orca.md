@@ -50,6 +50,8 @@ systemctl --user status orca-serve.service
 
 > [生成单元的环境、路径和启动参数](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/cli/runtime/serve/supervision/serve-service-unit.ts#L32-L88)、[systemd 停止与重启设置](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/cli/runtime/serve/supervision/serve-service-unit.ts#L153-L174)、[启动时是否发放配对邀请](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/main/server/serve-pairing-readiness.ts#L15-L45)。
 
+交互终端的 `~/.bashrc` 包装函数只影响经这些函数启动的进程，覆盖不到结构化 Chat / Bot、后台配额探针与 `orcad` 自身的 HTTP 请求。常驻无头服务需要显式出站代理时，通过 systemd drop-in 为服务统一注入所需的代理变量。使用支持内建环境代理的 Node.js 时，按需设置 `NODE_USE_ENV_PROXY=1`。请求 IPv6 回环地址时，在 `NO_PROXY` 和 `no_proxy` 中包含 `[::1]`。
+
 公网 Caddy 终结 TLS，再把原始站点 Host 和 HTTPS 访问信息转发到服务机 Caddy。内层按每用户站点应用 `caddy-security` 授权策略，并把网页和 WebSocket 转发到相应的 `127.0.0.1:<port>`。Orca 会看到 Caddy 的回环连接，公网请求的入口授权由 Caddy 执行，设备授权由 Orca 执行。上线前为每个实例确认回环端口、首页响应、站点证书及用户间的访问拒绝结果。
 
 - 按 UID 分配端口、启用 linger、维护 systemd 用户服务，以及同机 Herdr、Zellij 的部署参照见 `software` skill。
@@ -133,6 +135,27 @@ v1.4.283 部署应先验证扫码、发送消息和蜂窝网络后台重连，�
 
 > 主机注册与配对 [#48050](https://github.com/stablyai/orca/issues/48050)、[#51532](https://github.com/stablyai/orca/issues/51532)、[#51682](https://github.com/stablyai/orca/issues/51682)。流与恢复 [#51044](https://github.com/stablyai/orca/issues/51044)、[#50452](https://github.com/stablyai/orca/issues/50452)、[#49957](https://github.com/stablyai/orca/issues/49957)。代理 [#48209](https://github.com/stablyai/orca/issues/48209)。
 
+## <a id="remote-federation"></a>桌面跨机接入与编排
+
+**生命周期归属。** 独立 Remote Orca Server 由执行机自行启停和维护。SSH 托管 `orcad` 的 `environment status/update/rollback/recover/stop/forget` 由部署它的桌面 runtime 执行。无头实例也可用 `orca-ide environment add` 配对并编排另一台独立 Server。
+
+**单向配对。** A 添加 B 后，A 可访问 B 的 runtime，`send --on B` 和 `worker-start --on B` 的回复沿原会话回到 A。
+双向主动访问须各配一次。工作区的未推送改动与账号凭据各自保留在执行机。
+
+| 路由入口 | 用途 |
+| --- | --- |
+| `orca-ide host list` / `--host ssh:<id>` | 列出并选定 SSH target。 |
+| `--environment <id-or-name>` | 将整条支持全局路由的命令发往目标 runtime。 |
+| `orca-ide orchestration worker-start --on <server>` / `orca-ide orchestration send --on <server>` | Run 和邮箱留在调用方，由目标 Server 执行并回传结果。 |
+
+**回环服务接入。** 只监听 `127.0.0.1:<port>` 的独立 Linux 服务可沿用现有监听端口和实例。
+
+- **直连 WSS。** 通过已配置的直连路径，用 `orca-ide pair --address wss://<host>/<path>` 生成运行时邀请，在桌面 **Add server** 中导入。
+- **外部 SSH 转发。** 将桌面本地端口转发至服务端回环端口，用 `orca-ide pair --address 127.0.0.1:<port>` 公布桌面侧转发端口，添加时勾选 **I reach this address through an SSH tunnel**。
+- **内建 SSH 路由。** 独立 Server 已登记且无外部隧道标记时，从桌面菜单选 **Connect through SSH…**，填远端实际端口。
+
+WebSocket 默认端口为 `6768`，占用时可回退，固定监听用 `--port` 和 `--bind`，对外公布连接端点用 `serve --pairing-address` 或 `pair --address`。
+
 ## <a id="agents"></a>Agent 探测与执行协议
 
 锁定提交的目录包含 44 个终端界面条目，其中 22 个 Agent 可作为 Bot 的运行器。Orca 在执行宿主按预定义的命令名、别名和依赖探测，通常从 `PATH` 查找可执行文件，未命中时再查常见安装目录。安装、版本、登录、模型是四项检查。找到可执行文件只确认入口存在，结构化适配器再验证版本和登录状态，通过各自接口查询模型列表。模型预设或缓存仅供选择，消息是否能发送由实际账号和模型服务决定。
@@ -145,6 +168,8 @@ v1.4.283 部署应先验证扫码、发送消息和蜂窝网络后台重连，�
 | Codex 结构化 Chat / Bot | 显式启动 `codex app-server`，以标准输入输出交换 JSON-RPC。 | [Codex 启动](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/main/codex/structured/launch/codex-structured-launch-resolution.ts#L201-L249)、[握手](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/main/codex/app-server/codex-app-server-handshake.ts#L1-L23) |
 | Claude 结构化 Chat / Bot | 由 Claude Agent SDK 启动 CLI，用 `stream-json` 交换消息。 | [Claude SDK 连接](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/main/claude/claude-stream-json-connection.ts#L102-L136) |
 | 其他结构化 Chat / Bot | 19 个适配器走 Agent Client Protocol（ACP），Pi 另用自己的 RPC。 | [结构化运行器注册](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/main/runtime/agent-session/installation/structured-agent-runtime-metadata.ts#L161-L210)、[ACP 适配器目录](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/main/acp/launch/acp-launch-registry.ts#L170-L193) |
+
+Windows 上直接打开的普通 WSL 工作区需启用实验性 **WSL distros as hosts** 并将项目加入该宿主才能使用原生结构化 Chat，Linux 上若 Antigravity 面板提示缺 `secret-tool`，安装 `libsecret-tools` 可恢复单账号读取（终端可继续直接运行 `agy`）。
 
 ### <a id="codex-accounts"></a>Codex 账号、包装器与守护进程
 
@@ -191,6 +216,6 @@ orca-ide account select --agent codex --account '<account-id>'
 | `D/profiles/<id>/profile-state.db` | SQLite 持久化用户全局设置、UI、工作区、Bot 定义和 Automation 规则及运行记录。旧 `orca-data.json` 用于迁移、导出或恢复。 | [持久化状态类型](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/shared/orca-profiles/persisted-state-types.ts#L63-L144)、[数据库结构](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/main/persistence/profile-state/database/profile-state-database-schema.ts#L8-L63)、[旧 JSON](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/main/persistence/profile-state/legacy-json/README.md#L1-L44) |
 | Bot Home | 标准布局为 `~/.orca/bots/<folder>/`，隔离数据根用 `D/bots/<folder>/`。`SOUL.md` 定义角色，`MEMORY.md` 和 `memory/` 保存记忆，`AGENTS.md`、`CLAUDE.md` 与 `bot.json` 由 Orca 生成。`skills/` 放 Bot 自有 skills，`.orca/bot-tools.json` 配置 Bot 的 MCP 工具。 | [Bot Home 路径](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/main/bots/bot-home.ts#L93-L125)、[生成的 Bot 文件](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/main/bots/bot-home.ts#L149-L202)、[Bot 工具文件](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/main/bots/bot-tools-path.ts#L6-L18) |
 | Bot 与 Automation 事件 | 可由手动 Chat、定时规则或外部事件驱动。原生事件源包括 Slack、GitHub、Linear、Webhook、Gmail、Calendar，按执行宿主的连接器、账号及云能力启用。原生注册表暂无 Telegram、Discord 或飞书。 | [Automation 定义](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/shared/automations/automation-definition.ts#L19-L120)、[事件源注册表](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/shared/bot-event-sources.ts#L20-L153) |
-| 项目级配置 | 仓库根的 `orca.yaml` 是项目配置入口，可设 worktree 的初始化、归档、共享目录和默认标签页等。入口按 YAML 解析，仓库根的 `orca.json` 不在此查找范围。用 `.worktreeinclude` 列出需带入工作树的忽略文件或目录，`.orca/issue-command` 提供本地 issue 命令覆盖。 | [项目 YAML 与文件约定](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/docs/site/content/docs/model/orca-yaml.mdx#L32-L151)、[本地 issue 命令优先级](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/main/workspace-hooks/issue-command-file.ts#L126-L143) |
+| 项目级配置 | 仓库根的 `orca.yaml` 是项目配置入口，可设 worktree 的初始化、归档、共享目录和默认标签页等。入口按 YAML 解析，仓库根的 `orca.json` 不在此查找范围。用 `.worktreeinclude` 列出需带入工作树的忽略文件或目录，`.orca/issue-command` 提供本地 issue 命令覆盖。`environmentRecipes` 可按工作区拉起临时隔离环境，排障先用 `vm recipe doctor`，进入环境后再用 `vm env doctor`。 | [项目 YAML 与文件约定](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/docs/site/content/docs/model/orca-yaml.mdx#L32-L151)、[本地 issue 命令优先级](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/main/workspace-hooks/issue-command-file.ts#L126-L143) |
 | `D/orca-devices.json` 与 `D/orca-e2ee-keypair.json` | 分别存配对设备登记和主机端到端加密密钥。两者及其备份均按凭据保护，Unix 文件应仅属主可读写。需要保留现有配对的迁移应成组处理。 | [设备登记文件](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/main/runtime/rpc/server/pairing/mobile-pairing-files.ts#L1-L9)、[主机密钥文件](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/shared/remote-runtime/host-store/runtime-e2ee-keypair-file.ts#L1-L12)、[安全文件权限](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/shared/secure-storage/secure-file.ts#L107-L145) |
 | `~/.orca/` | 除默认 Bot Home，还存桌面快捷键 `keybindings.json` 和 `orcad-secret-store-<machine-hash>.json` 等密封密钥文件。迁移数据根时也要单独检查这些位置。 | [快捷键路径](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/main/keybindings/keybinding-file.ts#L27-L31)、[密封密钥路径](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/main/orcad/credentials/orcad-secret-key-record.ts#L87-L96) |
