@@ -1,6 +1,6 @@
 # 远端存储的接入方式
 
-把一台远端机器上的目录挂成本地路径，等于**在存储层次里插进一层网络协议**——数据面通常还能忍，元数据面每个操作都是一次独立网络往返，量级见 [layers.md](layers.md#latency-ladder)。选哪条接入路径，本质是在"要不要 root"和"元数据有多慢"之间取舍。
+把远端目录挂成本地路径会增加一层网络协议。分别测量数据吞吐和元数据延迟，缓存、批处理与协议实现会改变实际往返次数。延迟量级见 [存储路径的延迟量级](layers.md#latency-ladder)。选择接入方式时，同时核对权限要求和代表性负载。
 
 WSL / Linux 下常用的三条路：
 
@@ -19,9 +19,9 @@ WSL / Linux 下常用的三条路：
 先确认挂载类型：
 
 ```bash
-findmnt -T <mount-point> -o TARGET,SOURCE,FSTYPE,OPTIONS
-df -Th <mount-point>
-stat -f -c 'type=%T block_size=%s' <mount-point>
+findmnt -T "${MOUNT_POINT:?请先设置实际挂载点}" -o TARGET,SOURCE,FSTYPE,OPTIONS
+df -Th -- "$MOUNT_POINT"
+stat -f -c 'type=%T block_size=%s' -- "$MOUNT_POINT"
 ```
 
 如果看到 `FSTYPE=9p`、`aname=drvfs;path=UNC\...` 或 `path=T:`，这是 WSL 的 `drvfs/9p` 路径。它对小文件元数据操作通常很慢。把 `\\server\share` 先映射成 Windows 盘符再挂为 `T:` 可能略有改善，但底层仍是 `9p`，不会有质变。
@@ -45,24 +45,25 @@ password=<smb-password>
 domain=<domain>
 ```
 
-权限：
+将 `SMB_CREDENTIALS` 设为已确认的凭据文件路径，将 `SMB_HOST` 设为 SMB 主机名：
 
 ```bash
-sudo chmod 600 /etc/samba/credentials/<remote>
+sudo chmod 600 -- "${SMB_CREDENTIALS:?请先设置凭据文件路径}"
 ```
 
 先用 `smbclient` 验证认证和 share 名：
 
 ```bash
-sudo smbclient -L //<smb-host> -A /etc/samba/credentials/<remote> -m SMB3
+sudo smbclient -L "//${SMB_HOST:?请先设置 SMB 主机名}" \
+  -A "${SMB_CREDENTIALS:?请先设置凭据文件路径}" -m SMB3
 ```
 
-能列出目标 share 后，再用 `mount.cifs`，不要只依赖裸 `mount -t cifs`：
+能列出目标共享后，确认 `SMB_SHARE`、`SMB_DOMAIN` 及本地 `MOUNT_POINT`。示例把文件归给当前用户和主组：
 
 ```bash
-sudo mkdir -p <mount-point>
-sudo mount.cifs //<smb-host>/<share> <mount-point> \
-  -o credentials=/etc/samba/credentials/<remote>,uid=<UID>,gid=<GID>,iocharset=utf8,vers=3.1.1,noperm,sec=ntlmssp,domain=<domain>
+sudo mkdir -p -- "${MOUNT_POINT:?请先设置实际挂载点}" || exit 1
+sudo mount.cifs "//${SMB_HOST:?}/${SMB_SHARE:?}" "$MOUNT_POINT" \
+  -o "credentials=${SMB_CREDENTIALS:?},uid=$(id -u),gid=$(id -g),iocharset=utf8,vers=3.1.1,noperm,sec=ntlmssp,domain=${SMB_DOMAIN:?}"
 ```
 
 持久化 `/etc/fstab` 示例（将 `<UID>`、`<GID>` 替换为实际用户 ID，可通过 `id -u`、`id -g` 查看）：
@@ -160,7 +161,7 @@ python3 -c 'import socket; print(socket.getaddrinfo("<smb-host>",445))'
 
 直接把 fstab 改成 `//<smb-host>/...` 会因解析失败而挂不上——WSL 的 DNS 通道不把 Windows 的 mDNS 结果透传给 Linux。
 
-**但 WSL 的 DNS 中继（`nameserver 10.255.255.254`）会读 Windows 的 hosts 文件**（实测）：Linux 能解析出只写在 `C:\Windows\System32\drivers\etc\hosts`、而 Linux `/etc/hosts` 里并没有的名字——例如 Docker Desktop 写的 `host.docker.internal`、Sangfor aTrust 写的 `localhost.sangfor.com.cn`。所以在 **Windows hosts** 加一行，Windows 与 Linux 就都能解析这个名字——比写 Linux `/etc/hosts` 好，后者会被 WSL `generateHosts=true` 每次启动重建、抹掉手写行（除非在 `/etc/wsl.conf` 里 `[network]` 段设 `generateHosts=false` 自己接管维护）：
+**但 WSL 的 DNS 中继会读 Windows 的 hosts 文件**（实测）：Linux 能解析出只写在 `C:\Windows\System32\drivers\etc\hosts`、而 Linux `/etc/hosts` 里并没有的名字——例如 Docker Desktop 写的 `host.docker.internal`、Sangfor aTrust 写的 `localhost.sangfor.com.cn`。所以在 **Windows hosts** 加一行，Windows 与 Linux 就都能解析这个名字——比写 Linux `/etc/hosts` 好，后者会被 WSL `generateHosts=true` 每次启动重建、抹掉手写行（除非在 `/etc/wsl.conf` 里 `[network]` 段设 `generateHosts=false` 自己接管维护）：
 
 ```
 # C:\Windows\System32\drivers\etc\hosts（需管理员/UAC；从 WSL 弹 UAC 的 pwsh 手法见 `software` skill 的 Windows / WSL 宿主侧速记）
@@ -276,15 +277,15 @@ REMOTE_PATH=/<share>/<sub-path>      # rclone.conf 里 [<remote>] 上层 share �
 MOUNT_DIR=<absolute-local-mount>     # 例如 /mnt/<remote> 或 $HOME/mounts/<remote>
 ```
 
-之后：
+之后，将 `MOUNT_DIR` 和 `REMOTE_NAME` 设为对应的本地挂载目录和服务实例名：
 
 ```bash
-mkdir -p <absolute-local-mount>
+mkdir -p -- "${MOUNT_DIR:?请先设置实际挂载目录}" || exit 1
 systemctl --user daemon-reload
-systemctl --user enable --now rclone@<remote>
-systemctl --user status rclone@<remote>
-findmnt <absolute-local-mount>
-# 改 env 后只需 systemctl --user restart rclone@<remote>
+systemctl --user enable --now "rclone@${REMOTE_NAME:?请先设置服务实例名}"
+systemctl --user status "rclone@$REMOTE_NAME"
+findmnt --target "$MOUNT_DIR"
+# 改 env 后可用 systemctl --user restart "rclone@$REMOTE_NAME"
 ```
 
 ### <a id="rclone-troubleshoot"></a>rclone 服务的排障
