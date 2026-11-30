@@ -22,6 +22,8 @@ sudo apt -o Binary::file::APT::Sandbox::User=root install -- '<path>'
 
 ## <a id="headless-service"></a>多用户常驻与双层 Caddy
 
+Orca 与 DSH 都由每个 Linux 用户的 `systemd --user` 管理，通过 `~/.config/systemd/user/*.service` 配合 `Linger=yes` 让各自的实例常驻，见 [DSH 的 systemd 用户服务](dsh-deploy.md#systemd-user-service)。
+
 各 Linux 用户共用系统安装的程序，各自保有数据根、Bot Home、工作区和 Agent 凭据。为每个用户分配固定端口并确认 `loginctl show-user <user> -p Linger` 返回 `Linger=yes`，使用户服务在退出登录后继续运行。以对应用户身份执行下列命令，将 `<port>` 换为其端口。
 
 ```bash

@@ -1752,7 +1752,8 @@ app.example.com {
 |---|---|---|
 | `systemctl reload` 永久不返回、但服务仍在跑 | reload 在全局配置锁 `rawCfgMu` 里卡住 | 本节「reload 卡住 / 永久挂起」 |
 | `systemctl reload` 秒退 exit 0，但 `is-active` 卡 `reloading`（小时/天级） | 历史上有次 reload 卡在锁里没解，caddy 从没发过 `sd_notify READY=1`；之后每次 reload 都被吞 | 本节「reload 卡住 / 永久挂起」变体现象 |
-| `systemctl reload` 秒退但退出码非零 | 关旧 admin endpoint 的 10s timeout，配置其实已加载 | 本节「reload 退出非零 ≠ 失败」 |
+| `systemctl reload` 退出非零，日志有 `shutting down admin server: 10s timeout` | 旧 Admin API 端点关闭超时，新配置已加载 | 本节「reload 退出非零 ≠ 失败」 |
+| `systemctl reload caddy` 报 HTTP 400，含 `identity file ... already belongs to a security runtime` | 新旧 `caddy-security` 运行时同时占用本地 `users.json` | [本地身份库的配置重载](#reload-local-identity-store) |
 | `caddy validate` 报 `{env.X}` 解析失败 | validate 不经 systemd、读不到注入的环境变量 | 本节「validate 读不到 systemd 环境变量」 |
 | 一批域名集体白屏（`200` + 空 body），本机自查却正常 | 共享端口（`:443`）某站点误加 `bind`，劫持整段端口 | 本节「共享端口 `bind` 劫持白屏」 |
 | `reload` 报 `address already in use` | 端口被别的进程（常见 Docker `127.0.0.1:port`）占了 | 本节「`address already in use`」 |
@@ -1820,13 +1821,17 @@ grep -nE 'changeConfig|rawCfgMu|ManageSync|tls.obtain|Shutdown|io\.Copy|streamin
 
 4. **现场确诊卡在哪**：趁还卡着时，用「通用诊断入口」的 `/config/` + pprof 两条命令抓当次卡点栈，才能把上面第 3 条那类嫌疑从「嫌疑」钉成「这次就是它」。
 
-5. **正常配置变更继续使用有界 reload**。配置大小和新增域名本身不是 restart 条件；更换二进制、systemd unit 或进程环境才需要 restart。reload 已确认卡在配置锁时，用 restart 恢复服务，再依据 pprof 和日志定位卡锁模块。
+5. **正常配置变更继续使用有界 reload**。配置大小和新增域名本身不是 restart 条件。更换二进制、systemd unit 或进程环境时使用 restart。遇到本地身份库占用错误，见 [本地身份库的配置重载](#reload-local-identity-store)。reload 已确认卡在配置锁时，用 restart 恢复服务，再依据 pprof 和日志定位卡锁模块。
 
 ### `reload` 退出非零 ≠ 失败
 
 **`systemctl reload caddy` 退出非零 ≠ reload 失败**：caddy **异步**关旧 admin endpoint（`admin.go:382-394` 的 goroutine），其中 `stopAdminServer` 硬编码 `timeout := 10 * time.Second`（`admin.go:739-742`）；旧端点没在 10s 内关掉就打 `shutting down admin server: 10s timeout` 让 systemctl 退出 1，但新配置其实已加载。脚本里用 exit code 触发回滚会误把好配置覆盖回旧的；要判断真失败请看 `curl` 实测或 `journalctl -u caddy` 有无 `loading new config` 之类成功标志。
 
 > 与上一节区分：这里是**秒退 + 退出码非零、配置已生效**；上一节是**永久不返回、配置没加载上**。别把前者误判成 reload 失败去回滚。
+
+### <a id="reload-local-identity-store"></a>本地身份库的配置重载
+
+实测 `caddy-security` 使用本地身份库（local identity store）时，`systemctl reload caddy` 会因新旧安全运行时同时占用同一 `users.json` 而被 Admin API 以 HTTP 400 拒绝，报错含 `identity file ... already belongs to a security runtime`。用正式服务的 Caddy 构建和配置在[实际服务环境](#validate-service-environment)下执行 `caddy validate`，校验通过后执行 `systemctl restart caddy`，让旧进程先退出。重启后复核登录和 WebSocket 重连。
 
 ### <a id="validate-service-environment"></a>service 环境变量下的配置验证
 

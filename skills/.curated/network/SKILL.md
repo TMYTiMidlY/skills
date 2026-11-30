@@ -11,6 +11,8 @@ description: 配置或排查 Caddy 反向代理与 caddy-security、OpenWrt、�
 
 Caddy 安装、域名/IP 站点、反向代理、证书、Caddyfile 更新、Admin API、caddy-security OAuth/角色/cookie、LE 限额的 ZeroSSL 兜底与运行态排障见 [references/caddy.md](references/caddy.md)。公网入口统一认证、让应用免二次登录时读 [上游会话代持](references/caddy.md#session-holding)；凭据文件、变量展开与 reload/restart 的区别见 [服务凭据与环境变量](references/caddy.md#service-environment)。修改 Caddy 或认证配置前先读对应章节。
 
+反代 WebSocket 和其他长连接时，为连接设置寿命上限可防止静默断连后资源持续占用，见 [WebSocket 长连接与 stream_timeout](references/caddy.md#reverse-proxy-stream-timeout)。
+
 ## OpenWrt 设备管理
 
 OpenWrt 的设备支持、首次安装、镜像类型、升级恢复、BusyBox/procd/apk、LuCI/UCI/ubus、Dropbear SSH、station/WWAN上联、wpad企业认证、局域网VPN出口、设备状态、链路诊断、远程日志、外部历史监控和链路面板，以及小米AX3000T保留原厂启动程序的刷写与恢复案例见 [references/openwrt.md](references/openwrt.md)。面板的单文件页面模板位于 [assets/openwrt-link-dashboard.html](assets/openwrt-link-dashboard.html)。
