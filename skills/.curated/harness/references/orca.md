@@ -65,7 +65,7 @@ Herdr、Ovis、Zellij 的部分 Web 接入可由 Caddy 代持上游会话。Orca
 
 > [静态资源处理](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/main/runtime/rpc/transports/websocket/static-web-client-handler.ts#L44-L74)、[加密通道与设备认证](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/main/runtime/rpc/mobile/e2ee/e2ee-channel.ts#L199-L274)、[serve 参数](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/cli/specs/serve.ts#L8-L54)。
 
-1. **先从裸 HTTPS 首页完成 OAuth。** 在要配对的浏览器中打开 `https://<orca.user.example.com>/`，地址不带 `#pairing=...`。完成 `caddy-security` 登录并回到该站点，看到 Orca 的连接界面。若首次访问带配对片段，OAuth 的 302 `Location` 没有自己的片段时，浏览器按 RFC 9110 会把原片段继承到跳转目标，可能让外站登录页读取配对秘密。[RFC 9110 §10.2.2](https://www.rfc-editor.org/rfc/rfc9110.html#section-10.2.2)
+1. **先从裸 HTTPS 首页完成 OAuth。** 在要配对的浏览器中打开 `https://<orca.user.example.com>/`，完成 `caddy-security` 登录并回到该站点。跨域 302 的 `Location` 缺少片段时，浏览器可能把原 URL 的配对片段继承到登录地址。登录后再打开配对链接。[RFC 9110 §10.2.2](https://www.rfc-editor.org/rfc/rfc9110.html#section-10.2.2)
 2. 在服务端用该实例所属的 Linux 用户和同一数据根执行 `orca-ide pair --address wss://<orca.user.example.com>`。在已通过 OAuth 的同一浏览器配置中打开输出的 `https://<orca.user.example.com>/web-index.html#pairing=...`，等 Orca 连接到宿主。配对链接按设备凭据保管。
 3. 在支持 WebCrypto 和 IndexedDB 的 HTTPS 浏览器中，Orca 会为该站点持久化不可导出的设备密钥。换浏览器配置、清理站点数据或重置主机身份后，需要重新配对。
 
@@ -88,8 +88,44 @@ Herdr、Ovis、Zellij 的部分 Web 接入可由 Caddy 代持上游会话。Orca
 公网反代可按准确 Host 匹配，仅向 Orca 返回的 HTML 响应追加 `Content-Security-Policy`。
 用 `connect-src wss://<host> https://<host> blob: data:` 将页面的 WebSocket 和 Fetch 网络目标限制在本站，
 同时保留图片预览和富文本读取所需的本地 `blob:` 与 `data:`。策略只作用于该 Orca 站点。
-也可在 OAuth 门禁后通过受限 Unix socket 提供 `/pair`，用 `SO_PEERCRED` 核验代理进程身份，仅通过同源 POST 签发，返回带 `Cache-Control: no-store` 的 JSON。
-若 `/web-index.html` 的 3xx OAuth 响应在 `Location` 中缺少片段，补上 `#orca-login`，防止浏览器把配对片段继承到登录地址。
+
+### <a id="pair-helper"></a>系统级网页配对辅助服务
+
+把 helper 代码和静态资源安装到 `/usr/local/libexec/orca-pair-helper/`。文件归 `root:root`，目录为 `0755`、文件为 `0644`。为每个 Linux 用户启用系统级 `orca-pair-helper@<user>.socket`，由 systemd 按连接激活同名 `.service`。
+
+```ini
+[Socket]
+ListenStream=/run/orca-pair-bridge/%i/http.sock
+DirectoryMode=0755
+SocketUser=%i
+SocketGroup=caddy
+SocketMode=0660
+Accept=no
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target
+```
+
+PID 1 创建 `root:root` 的 socket 父目录。Caddy 通过 `0660` socket 的属组获准连接，helper 再用 `SO_PEERCRED` 核对服务属主、Caddy 和 root 的 UID。代码、静态资源与监听节点都在系统目录，家目录点目录和穿越 ACL 可从这套部署中移除。由 socket 单元持有路径与监听 fd，服务重启时可继续使用原路径。[systemd.socket](https://www.freedesktop.org/software/systemd/man/255/systemd.socket.html)
+
+服务单元声明对应 socket 的 `Requires=` 和 `After=`，以 `User=%i` 运行，使用 `NoNewPrivileges=yes`、`UMask=0077` 和 `LimitCORE=0`。为每实例固定站点 Host 和与 `orca-serve` 一致的绝对 `ORCA_USER_DATA_PATH`，例如按实际家目录布局用 `/home/%i/.config/orca`。系统管理器中的 `%h` 仍展开为 `/root`，`User=%i` 控制的是服务进程身份。[systemd.unit 说明符](https://www.freedesktop.org/software/systemd/man/255/systemd.unit.html#Specifiers)
+
+在 Caddy 的站点 OAuth 门禁后代理 `/pair` 和 `/pair/*`，设置固定上游 Host，剥离代理身份头。由用户在 `/pair` 点击配对或重新配对，才发出同源 `POST /pair/issue`。helper 校验 Origin、操作头、固定小正文和 CLI 的同源结果。签发结果只经 `Cache-Control: no-store` 的 JSON 响应交给发起浏览器。
+
+### <a id="pair-root-redirect"></a>精确根路径引导
+
+在 OAuth 之后、Orca 默认反代之前，仅将精确的 `GET /` 和 `HEAD /` 文档请求送给本站 helper。用 `path /` 和 `expression {http.request.uri.path} == '/'` 共同匹配，分别排除带任意 `Upgrade` 头和 `Connection` 列表含 `upgrade` 的请求。HTTP/2 Extended CONNECT 由方法条件排除。反代时用 `rewrite /?` 只向 helper 传根路径，浏览器仍可读取原 query 和 fragment。[Caddy 请求匹配器](https://caddyserver.com/docs/caddyfile/matchers) · [Caddy 反代重写](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy#rewrites)
+
+根文档只加载同源外置脚本并提供 `/pair`、`/web-index.html` 两条手工链接。脚本优先识别显式配对邀请，其次检查已保存的首选端点是否为同源 `wss://<host>`。这两种情况用 `location.replace` 进入 `/web-index.html` 并保留原 query 和 fragment，其余进入 `/pair`。直接访问 `/pair` 会停在配对页，可进入工作区或手动重新配对。自动引导只执行导航，签发由点击触发。Orca 上游 HTML 正文原样透传。
+
+给 `/`、`/web-index.html` 和配对页跨域 OAuth 3xx 的无片段 `Location` 补上 `#orca-login`，防止原配对片段继承到登录域。根脚本将这个内部标记排除在邀请判断之外。旧 query 在通过授权之后可原样传给 Orca，接入层访问日志应跳过或过滤配对入口的敏感 URL。
+
+### <a id="chrome-mixed-content"></a>Chrome 主动混合内容排查
+
+Chrome 158 上，HTTPS 页面尝试向旧局域网 `ws://` 地址拨号时，可能在证书与 TLS 均有效的情况下显示红色「× 不安全」。DevTools 的 Security 概览会显示「资源 - 主动型混合内容」，CDP 标记为 `ran-mixed-content`。即使 WebSocket 随后失败，浏览器也可能已标记该页。同一浏览器进程中的后续同源标签可继承该状态，复测可用独立浏览器进程。[Chromium 158 WebSocket 混合内容检查](https://github.com/chromium/chromium/blob/158.0.8127.89/third_party/blink/renderer/core/loader/mixed_content_checker.cc#L791) · [DevTools Security 状态](https://chromium.googlesource.com/devtools/devtools-frontend/%2B/9c07567fdd366e841906c5c90cb1037b352c1452/front_end/security/SecurityPanel.ts)
+
+排查 Chrome 158 及后续版本时，先保存故障标签页并查看 Security 概览，再通过 Network 的 WS 请求确认协议、主机和端口。若指向旧 Orca 局域网记录，在 Runtime Environments 中移除那一条，用当前站点的 HTTPS 和同源 WSS 重新配对。用新文档核对安全状态和工作区连通性。处置范围限于已确认的连接记录，保留 Chrome Profile 的其他数据。按 DevTools 的实际证书错误码决定是否转入证书链排查。
 
 ## <a id="mobile-pairing"></a>Orca Mobile 接入
 
