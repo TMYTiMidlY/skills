@@ -12,6 +12,7 @@ Orca 是 `stablyai/orca` 提供的 Agent 工作区，可在同一服务上运行
 | [安装无头常驻服务](#headless-service) | `orca-ide serve service install --bind 127.0.0.1 --port '<port>' --refuse-public` | 换成该实例的本地端口。 |
 | [查看服务与实例状态](#headless-service) | `orca-ide serve service status`<br>`orca-ide status` | 分别核对服务单元与 Orca 实例。 |
 | [浏览器配对](#browser-pairing) | `orca-ide pair --address wss://<orca.user.example.com>` | 先在同一浏览器配置中打开裸 HTTPS 首页，通过反代 OAuth 后再打开生成的邀请。 |
+| [在远程工作区打开网页](#remote-browser-placement) | `orca-ide tab create --worktree 'id:<workspace-id>' --url '<url>' --focus --json` | 精确选定工作区，在该工作区内显示新标签页。 |
 | [手机直连配对](#mobile-direct) | `orca-ide pair --mobile --address wss://<orca.user.example.com>/orca-m-<random>` | 用 Orca Mobile 扫码。轮换未使用的邀请时，在原命令末尾加 `--rotate`。 |
 | [手机 Relay 配对](#mobile-relay) | `orca-ide auth login`<br>`orca-ide pair --mobile --relay` | 先完成 Orca Cloud 登录，再生成邀请。 |
 | [Codex 多账号](#codex-accounts) | `orca-ide account add --agent codex`<br>`orca-ide account list --agent codex`<br>`orca-ide account select --agent codex --account '<account-id>'` | 认证端点需要代理时，先在运行 `account add` 的终端加载出站代理。 |
@@ -198,6 +199,18 @@ v1.4.283 部署应先验证扫码、发送消息和蜂窝网络后台重连，�
 
 WebSocket 默认端口为 `6768`，占用时可回退，固定监听用 `--port` 和 `--bind`，对外公布连接端点用 `serve --pairing-address` 或 `pair --address`。
 
+### <a id="remote-browser-placement"></a>远程工作区的浏览器渲染与出网
+
+Orca Desktop 的 **Settings → Browser → Remote server workspaces** 可选 **This device** 或 **Server (streamed)**。前者由配对桌面的内嵌 Chromium 渲染，网页流量和 DNS 经远端执行宿主。后者在服务端运行浏览器，客户端接收画面。Orca Web 查看受管网页依赖运行时的画面串流能力，桌面本地渲染的标签页留在承载它的 Desktop 上。
+
+> [渲染与网络出口](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/renderer/src/components/browser-pane/assemble-chrome/feedback/browser-egress-indicator.tsx#L163-L207)、[Web 客户端的串流条件](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/renderer/src/lib/workspace/creation/surface-policy/client-creation-action-policy.ts#L39-L75)。
+
+服务端 Agent 使用 `tab create` 时，命令携带目标工作区和 URL。只要由同一个宿主执行同一条命令，从 Web 发提示或让其他 Agent 转达都走同一套设备选择逻辑。服务端向桌面询问时，先询问最近登记的候选，收到明确拒绝后再问下一台。若从已有承接资格的多个桌面中选择，优先已有该工作区网页的桌面，再按登记新旧排序。标签页创建后，用 `--page <id>` 操作会继续路由到承载该页的桌面。
+
+> [CLI 创建参数](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/cli/browser/browser-tab.ts#L86-L109)、[询问顺序](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/main/runtime/browser-host/leases/browser-host-request-registry.ts#L105-L135)、[工作区优先顺序](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/main/runtime/browser/client-pages/browser-client-page-opening.ts#L236-L303)、[已有页面的命令路由](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/main/runtime/browser/client-pages/runtime-browser-client-automation.ts#L129-L155)。
+
+**现场验证。** 在 Linux Server 运行 Orca v1.4.283 并配对 macOS Desktop 的环境中，对同一 PDF 标签页读取 `navigator.platform` 和 `navigator.userAgent`，确认渲染端是 macOS Electron。连续请求原始 PDF，同时在 Linux 上用 `ss -ntpi` 观察归属于 Orca 进程的代理连接。三次响应的时点和字节增量均对应同一条连接。再让同一标签页与 Linux 上经同一代理的 `curl` 访问同一公网 IP 回显端点，核对回显一致。连接观测验证目标文件流经执行宿主，回显只验证该测点所见的公网出口。
+
 ## <a id="agents"></a>Agent 探测与执行协议
 
 锁定提交的目录包含 44 个终端界面条目，其中 22 个 Agent 可作为 Bot 的运行器。Orca 在执行宿主按预定义的命令名、别名和依赖探测，通常从 `PATH` 查找可执行文件，未命中时再查常见安装目录。安装、版本、登录、模型是四项检查。找到可执行文件只确认入口存在，结构化适配器再验证版本和登录状态，通过各自接口查询模型列表。模型预设或缓存仅供选择，消息是否能发送由实际账号和模型服务决定。
@@ -241,6 +254,20 @@ orca-ide account select --agent codex --account '<account-id>'
 
 > [Codex 的默认探测命令](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/shared/agent-launch/catalog/tui-agent-config.ts#L64-L72)、[按 Agent 保存命令设置](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/shared/settings/global-settings-types.ts#L374-L405)、[Quick Commands](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/docs/site/content/docs/terminal.mdx#L170-L176)。
 > [网页快捷入口的工作树限制](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/renderer/src/components/tab-bar/quick-commands/TabBarQuickCommandsButton.tsx#L156-L174)、[手机会话菜单](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/mobile/src/session/MobileSessionHeaderMoreMenu.tsx#L63-L75)、[按所选宿主保存](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/renderer/src/components/settings/quick-commands/QuickCommandsPane.tsx#L235-L250)、[手机读取宿主命令](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/mobile/src/terminal/quick-commands/mobile-quick-command-operations.ts#L11-L29)。
+
+#### <a id="codex-account-dispatch"></a>按账号派发 Codex 任务
+
+用户指定账号时，先确认工作区的执行宿主，并把用户给的名称解析到该宿主的准确账号 ID 或已配置的启动入口。启动回执里的 Agent 名、任务标题和标签名只用于显示。要核对实际身份，读取 Orca 为该终端记录的账号 ID，或核对目标 Codex 进程实际使用的 `CODEX_HOME` 与账号映射。无法核实指定账号时，报告卡点并保留该任务，避免按当前默认账号启动。
+
+Orca v1.4.283 的 `agent launch` 和 `orchestration worker-start` 都没有单次 `--account`。`worker-start --agent codex` 按执行宿主当前选中的账号启动，`worker-start --terminal <handle>` 可以把任务交给已经运行且被 Orca 识别的 Codex。换版本后按目标宿主支持的参数选择路径。
+
+> [Agent 启动参数](https://github.com/stablyai/orca/blob/v1.4.283/src/cli/specs/agent-launch.ts#L4-L25)、[Worker 启动参数](https://github.com/stablyai/orca/blob/v1.4.283/src/cli/specs/orchestration-worker-specs.ts#L5-L49)、[单次账号绑定提案](https://github.com/stablyai/orca/pull/25762)。
+
+- **复用对应账号的 CLI。** 若已有空闲且适合本任务的 Codex CLI，会话通过账号核对后用 `worker-start --terminal` 派发，无需切换宿主选号。
+- **用进程级入口启动。** 若宿主提供按账号隔离的启动命令，可用 `orca terminal create --command '<账号入口>'` 打开 CLI，再核对进程的凭据目录以及 Orca 是否已识别它，最后按终端句柄派发。即使入口复用了 Orca 受管账号目录，自定义命令的实际账号也可能与 Orca 给外层终端记录的账号不同，需核对 Codex 进程。该组合要在目标环境验证。
+- **用 Orca 内置启动。** 可以暂时改变执行宿主选号时，记下原选择，再依次用 `account select` 和 `agent launch --agent codex --surface terminal` 启动各账号的 CLI。每次先核对该终端的实际账号，再切下一号。启动后恢复原选择，保留期间用户另行作出的选择。随后把任务同时派给各自的终端。此流程在 v1.4.283 的 Linux 执行宿主上已实测。临时选号会影响同宿主在这段时间内的其他新启动，以及原生 Chat 下一轮的用号。
+
+> [可复用终端的识别条件](https://github.com/stablyai/orca/blob/v1.4.283/src/main/runtime/rpc/methods/orchestration/worker/start/placement/explicit-worker-terminal-validation.ts#L55-L69)、[CLI 与 Chat 切换行为](https://github.com/stablyai/orca/blob/v1.4.283/docs/site/content/docs/agents/codex-hot-swap.mdx#L15-L25)。
 
 ## <a id="skills"></a>Skill 发现、管理与运行时加载
 

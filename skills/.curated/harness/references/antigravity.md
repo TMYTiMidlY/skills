@@ -305,13 +305,40 @@ CLI 从工作区、全局配置根与已安装插件中发现 `hooks.json`，默
 
 ### 前台与子代理的配置边界
 
-原生 `invoke_subagent` 默认继承父级的配置发现结果，全局 `hooks.json` 因而同样会在子代理调用工具时触发。若要仅限制协作前台而不误伤后台执行子代理，Hook 脚本应查询外部可信注册表精确比对当前 `conversationId`，并结合已登记角色与 `parentConversationId` 排除下级会话——切勿单独按 `rootConversationId` 过滤，因为该字段覆盖整棵会话树，会把同树的后台子代理一并拦截。
+原生 `invoke_subagent` 默认继承父级的配置发现结果，全局 `hooks.json` 因而同样会在子代理调用工具时触发。只限制协作前台时，可用外部可信注册表精确匹配登记的 `conversationId`。按角色限域前，先在目标版本采集真实字段。若有 `rootConversationId`，其范围是整棵会话树。
 
-> 静态赋值依据：`InvokeSubagentHandler.inheritedCascadeConfig` `0x9ff61a0` 调用 `InheritSubagentCascadeConfig` `0x879d5a0`，且 `Manager.getJSONHooks` `0x8aa9240` 默认将 `inheritUser` 置为 `true` 聚合用户级 Hooks（自定义 agent 定义可显式覆盖该继承项）。`BuildHookArgsCommon` `0x8a6a1c0` 在 `0x8a6a31d`–`0x8a6a35b` 填入 `parentConversationId`、在 `0x8a6a378`–`0x8a6a3b5` 填入 `rootConversationId`（赋值依据为静态代码，真实 payload 及 `callerContext` 填充尚未动态核实）；正式部署自定义限域脚本前，建议先打印一次真实 `stdin` payload 核对各字段与 `callerContext` 的实际取值。
+> 静态赋值依据：`InvokeSubagentHandler.inheritedCascadeConfig` `0x9ff61a0` 调用 `InheritSubagentCascadeConfig` `0x879d5a0`，且 `Manager.getJSONHooks` `0x8aa9240` 默认将 `inheritUser` 置为 `true` 聚合用户级 Hooks（自定义 agent 定义可显式覆盖该继承项）。`BuildHookArgsCommon` `0x8a6a1c0` 有父级及根会话字段的赋值路径。动态核对时只记录字段名、类型及测试会话对应关系。1.5.18 的实测见[全局提问拦截](#global-ask-question-hook)。
 
 工具匹配器应覆盖当前构建实际下发的工具名（如 CLI 中的 `edit_file`、`write_file`），也可先用通配规则接入再在脚本内按工具名和 `realpath` 规范化路径做细粒度放行（防范相对路径或软链绕过）。注意仅拦截文件编辑工具并不能封堵 `run_command`（shell）、MCP 等其他写入通道；需要严格限制前台写面时，应将所有实际可写工具统一纳入检查。
 
 > 工具名来源：core provider `0x8e94500` 直接将工具调用上下文的 `Name` 写入 `HookToolCall.Name`，再经 `Caller.CallHook` `0x8a73140` / `MatchesToolName` `0x8a78ba0` 匹配（内置文档中按旧 step 类型推导工具名的说法仅供参考，应以实际下发名称为准）。上线门禁前建议逐项实测：普通未登记会话不受影响、前台越界写操作被准确拒绝、同树子代理正常读写、旁路通道与脚本故障行为符合预期。
+
+### <a id="global-ask-question-hook"></a>全局提问拦截
+
+🔬 `agy 1.5.18`：希望当前用户下加载全局配置的会话统一以正文提问时，将下面的命名组**合并**进用户级 `config/hooks.json`。以 `^ask_question$` 匹配真实工具名。CLI 已用 `sh -c` 启动处理器，shell 内置 `printf` 可直接返回拒绝，处理器无需读取 stdin、访问文件、启动解释器或依赖 PATH。
+
+```json
+{
+  "ask-question-text-only": {
+    "PreToolUse": [
+      {
+        "matcher": "^ask_question$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "printf '%s\\n' '{\"decision\":\"deny\",\"reason\":\"请在普通对话中说明问题和选项，等待正文回复。\"}'",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+- **范围。** 普通会话和继承用户配置的子代理均适用。实测子代理的 `PreToolUse` 载荷有自己的 `conversationId`，省略 `parentConversationId`、`rootConversationId` 与 `callerContext`。工具名级全局策略不依赖角色推断。多个 `--gemini_dir` 入口只要解析到同一 [`config` 软链](#multi-account)，即共享这一规则。独立配置根分别核对。
+- **故障。** 外部脚本在身份判断前异常退出（实测 exit 2）时，未登记会话的匹配调用也会失败。这是实测的 fail-closed 误伤。固定 JSON 的内置命令移除了脚本路径、解释器、慢速查询和解析等错误或超时来源。5 秒是外层上限。保持精确 matcher，减少相邻工具受影响的范围。
+- **共存与验收。** 保留 `herdr` 命名组的 `PreInvocation`。两个组的事件独立。用隔离 `--gemini_dir` 在 `agy -p` 流式 JSON 与真实交互 PTY 核对四件事：普通 `read_file` 成功、真实 `ask_question` 命中且显示指定拒绝原因、模型继续以正文提问、Herdr 会话上报照常到达。在 PTY 额外核对选项面板未出现。一次没有实际发出 `ask_question` 的运行无法给出阻断结论。新进程回读各入口的有效配置。现存进程是否热加载需另测。
 
 ## <a id="sdk"></a>Python SDK
 
