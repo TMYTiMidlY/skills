@@ -1,5 +1,7 @@
 # Codex SDK 编排
 
+本篇用于非 Orca 模式及已由 SDK 控制的存量任务。新任务的自动选择与显式切换见 [后端选择与台账](orca-orchestration.md#backend-selection)。已有 SDK worker 按原租约、工作区和 thread ID 恢复，控制权交接前核对原写者和未完成副作用。
+
 直接发起和管理外部 Codex worker 时，默认通过 SDK / `app-server` 编程驱动。本篇说明配套调度脚本、工作区准备、权限继承、多账号资源控制、容量退避与集成门禁；底层 SDK 方法、JSON-RPC 字段、配置键及版本差异以 `harness` skill 为准。
 
 ## <a id="dispatcher"></a>配套调度脚本的结构
@@ -106,6 +108,8 @@ PYTHONDONTWRITEBYTECODE=1 uv run scripts/codex_dispatch.py --self-test
 ## <a id="permission-defaults"></a>权限缺省值与有效配置
 
 分片实际获得的沙箱与审批权限由账号/项目 `config.toml`、线程启动参数与单轮调用参数逐级叠加决定。希望沿用底层 `config.toml` 时，未配置项须保持省略（`None`）；若由调度器统一指定，则在创建线程、恢复线程和发起单轮时使用同一套映射逻辑，核对 JSON-RPC 字符串与 Python SDK 枚举的一致性。
+
+恢复线程时还要检查持久化的历史权限。曾以 `read-only` 完成的回合可能使省略沙箱参数的续跑保持只读。需要变更时，在授权范围内传入目标沙箱与审批模式，并读回同一线程下一轮的有效配置。
 
 > 2026-11-13 调度器排障记录：多个账号的全局 `config.toml` 虽已设为 `danger-full-access`，但早期分片调度器用 `spec.get("sandbox", "workspace-write")` 为缺省分片填入了默认值，并在创建、恢复与单轮调用中显式下发，导致全局配置被静默覆盖降权（基于调度器与 Python SDK `0.167.1` 源码静态核查）。完整优先级表与枚举映射由 `harness` skill 维护。
 

@@ -37,3 +37,15 @@ uv run scripts/github_watch.py --config watch.json --ack '<batch_id>'
 4. **读回并续挂。** 收到批次后回查原评论、面板字段或 Actions 运行。对 CI 核对 `run_id`、attempt、结论和当前 PR HEAD，再决定后续动作。用相同批次 ID 对账，确认消息实际进入原会话、预期动作有回执后核销。继续使用原游标挂下一轮监听，服务重启同样从原游标追回可见变化。
 
 宿主的版本、恢复入口和日志位置以本机实况及 `harness` skill 为准。验收时分别核对无变化时的静默、真实事件唤醒、旧写者退出和原会话收到重放批次。 [Antigravity Schedule](https://antigravity.google/docs/commands/schedule) · [Claude Code CLI](https://code.claude.com/docs/en/cli-reference)
+
+## <a id="orca-watch"></a>Orca 托管的监听器
+
+在专用 Orca PTY 内运行 [orca_watch.py](../scripts/orca_watch.py)，指定观察配置、独立的持久 outbox 和准确的前台邮箱。非 Orca 环境继续直接使用原监听器，由获准的常规后台机制托管。
+
+```bash
+uv run scripts/orca_watch.py --config "$watch_config" --outbox "$outbox" --to "$foreground"
+```
+
+原监听器保持 30 秒巡检和限流退避。适配器无变化时静默，有增量时先持久登记批次 ID 和 Orca 请求 ID，向指定前台发送批次编号。落盘邮件回执后才确认 GitHub 批次。重启时沿用 outbox，已确认投递的批次只补 ack。未确认投递遇到运行时或发送身份改变时保留原批次对账。前台从原事件和关联状态核实实际进展，再核销业务任务。用 `--once` 执行一次完整巡检，存在增量时会正常投递。
+
+停止时结束监听进程并核对其子进程已退出，再关闭所登记的 PTY。每小时需要模型进行复核时可用 Orca `automations`，以 precheck 过滤无变化。手动 `automations run` 会跳过 precheck。保留原 GitHub 游标和 outbox 供恢复。

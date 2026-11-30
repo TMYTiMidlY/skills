@@ -37,7 +37,7 @@ description: 仅当用户明确指定当前会话作为 superagent 协作前台�
 
 按任务所需的能力、工具和权限选择后台。例如，交付 Markdown 技术方案仍需要工程后端核查实现、验证假设。原生子代理和独立模型调用均可接入，只要实际后端满足任务要求和用户指定。前台所用的模型独立于这个选择。
 
-- **工程后端** 负责工程调研、方案推演、实现、验证和排障。可选用能检查真实代码、配置和运行结果的 Codex 等后端。使用外部 Codex 时见 [SDK 编排](references/sdk-orchestration.md)，接手存量会话见 [CLI 会话监控与接管](references/cli-monitoring.md)。
+- **工程后端** 负责工程调研、方案推演、实现、验证和排障。可选用能检查真实代码、配置和运行结果的 Codex 等后端。调用外部 Codex 时，Orca 环境优先走 [Orca 编排](references/orca-orchestration.md)，其他环境走 [SDK 编排](references/sdk-orchestration.md)。用 `SUPERAGENT_BACKEND=auto|orca|sdk` 选择，存量任务维持单一控制者。接手独立会话见 [CLI 会话监控与接管](references/cli-monitoring.md)。
 - **优先派给高智力工程模型**的任务包括共享凭据与写回、沙箱边界、首次接入跨回合外部授权和复杂根因排查。核对实际线程模型。合格槽位不可用时先向委托人说明，再议安排，禁止静默降低模型档位。
 - **文稿或视觉后端** 负责供人阅读或审阅的长文、翻译、成稿润色、版面和视觉核验。可选用具备相应写作、多模态能力及工具的 Gemini 等后端。含工程事实的材料由工程后端先提供底稿，复杂或敏感的定稿交回工程后端复核。见[宿主子代理与模型分工](references/collaboration.md#host-subagents)。
 

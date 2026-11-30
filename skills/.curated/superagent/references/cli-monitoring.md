@@ -1,6 +1,6 @@
 # 存量 CLI 会话的旁路监控与推进
 
-本篇用于接管并非由当前 SDK 控制器发起的 Codex CLI / TUI / `exec` 长会话：先从磁盘 rollout、后台服务与工具进程旁路观察真实进展，再在用户授权范围内通过队列投递或无头恢复推进任务。由前台直接新建和管理 worker 时，优先采用 [Codex SDK 编排](sdk-orchestration.md)。
+本篇用于接管独立的 Codex CLI、TUI 或 `exec` 长会话。先从 rollout、后台服务和工具进程旁路观察，再在授权范围内通过队列投递或无头恢复推进。Orca worker 优先用 [原生状态与资源回执](orca-orchestration.md#reconciliation-and-cleanup)，SDK worker 优先用 [原控制器](sdk-orchestration.md)。
 
 > rollout 事件结构、`codex queue`、`codex exec resume`、写锁机制、goal 生命周期及 `token_count` 限流字段由 `harness` skill 维护。磁盘旁路观察看到的是已落盘的持久切面，队列投递亦受存活写者约束，实际控制确定性低于原生 SDK 连接。
 
