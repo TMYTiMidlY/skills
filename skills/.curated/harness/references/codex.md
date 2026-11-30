@@ -1336,17 +1336,21 @@ Codex 的身份可能来自文件、系统凭据存储或外部宿主。先检�
 
 ### <a id="auth-refresh"></a>访问令牌的刷新
 
-访问令牌用于发请求，刷新令牌用于向授权服务申请新的访问令牌。这里的“刷新”维护的是登录状态，不是订阅续费，也不是重新提交图片任务。
+访问令牌用于发请求。Codex `0.172.0` 在取用自身托管的 ChatGPT 登录状态时，优先检查访问令牌 JWT 的 `exp`，距到期至多 5 分钟或已经到期时尝试刷新。只有取不到 `exp` 时才改用 `last_refresh`，距上次刷新超过 8 天才触发。一个实测 JWT 样本的 `exp - iat` 为 10 天，实际有效期以该次签发的声明为准。业务请求返回 HTTP `401` 时，恢复流程会先按现有账户重读凭据、用读回的状态重试，仍有需要时才向授权服务刷新。由外部宿主提供的认证走宿主自己的重载或刷新接口。 [取用认证](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/login/src/auth/manager.rs#L2699-L2717) · [到期判断](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/login/src/auth/manager.rs#L3660-L3678) · [401 恢复](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/login/src/auth/manager.rs#L2174-L2218)
 
-刷新服务可能同时发回新的 refresh token。若多个程序持有同一份旧刷新凭据并各自刷新，它们可能互相竞争；某个程序得到新凭据后，另一个程序仍使用旧值，可能遭遇刷新失败或需要重新认证。不同本地文件路径不会改变这些凭据来自同一授权的事实。
+#### <a id="codex-oauth-rotation"></a>刷新令牌轮换与目录共享
 
-> OAuth 对刷新令牌的用途和刷新请求定义见 [RFC 6749](https://www.rfc-editor.org/info/rfc6749/#section-6)；刷新令牌轮转及重用检测的安全背景见 [RFC 9700](https://www.rfc-editor.org/info/rfc9700/#section-4.14.2)。是否轮转以及失效范围由具体授权服务决定，不能写成每次并发刷新必然导致所有客户端掉线。
+授权服务兑换 `refresh_token` 后可能返回新值，并以 `refresh_token_reused` 拒绝再次使用旧值。`400 invalid_grant` 也是该版本识别的终止刷新错误，可以有多种原因。运维上按一次性凭据处理，每条授权只安排一个刷新方，服务端返回新值后以新值为准。客户端允许刷新响应省略 `refresh_token`，此时保留现有值。 [错误分类](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/login/src/auth/manager.rs#L1832-L1887) · [OpenAI 的刷新运维说明](https://learn.chatgpt.com/docs/auth/ci-cd-auth#operational-rules-that-matter)
 
-所核 Codex 的刷新流程有实例内协调：先取得 `AuthManager` 的刷新许可，再从当前认证来源进行账户匹配的重载。若重载发现凭据已变化，就跳过一次重复刷新；未变化时才请求认证来源刷新。外部宿主提供的认证通过对应外部机制更新，不应被图片适配层一律改成直接发送 OAuth 刷新请求。
+文件式登录在主动刷新前按账户重读，发现凭据已更新就跳过本次兑换。`AuthManager` 自身的信号量串行化实例内刷新。网络兑换成功后，持久化才取得同一 `$CODEX_HOME/auth.lock` 的跨进程文件锁，再重读核对原登录和令牌，写入临时文件并原子替换 `auth.json`。这把文件锁保护落盘时的读、比较和写入，两个进程仍可能在落盘前同时向授权服务兑换。多个原生客户端需要共用一条登录时，由同一个后台持有它。 [刷新前重读](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/login/src/auth/manager.rs#L3475-L3521) · [兑换与落盘顺序](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/login/src/auth/manager.rs#L3742-L3797) · [持锁比较与保存](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/login/src/auth/manager.rs#L1759-L1803) · [文件锁与原子替换](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/login/src/auth/storage.rs#L194-L295)
 
-> 源码：[实例内 `refresh_lock`](https://github.com/openai/codex/blob/73a1148c9c775c2a4616ce5096291740a00ed68a/codex-rs/login/src/auth/manager.rs#L2049-L2067)、[重载后再决定刷新](https://github.com/openai/codex/blob/73a1148c9c775c2a4616ce5096291740a00ed68a/codex-rs/login/src/auth/manager.rs#L2799-L2836)、[认证来源分流](https://github.com/openai/codex/blob/73a1148c9c775c2a4616ce5096291740a00ed68a/codex-rs/login/src/auth/manager.rs#L2852-L2887)。这里的信号量属于一个 `AuthManager` 实例，不能据此宣称其他独立进程都遵守同一把刷新锁。
+| 布局 | 刷新与落盘行为 |
+|---|---|
+| 原地共用同一 `CODEX_HOME` | 进程读取同一认证文件并使用同一个落盘锁，也共用目录中的配置和状态。常驻进程仍在相应重载时才看到更新。 |
+| 独立目录之间只链接 `auth.json` | `0.172.0` 写入前解析末端软链，替换目标文件并保留链接。按链接路径直接 `rename` 的其他写入器则会用普通文件替换链接，造成分叉。两个目录各自有 `auth.lock`，单文件链接无法共享写入锁。 |
+| 复制 `auth.json` 到另一个目录或导入 DSH 等独立凭据池 | 各端保存、刷新各自的快照。轮换后，新值只在写入端可见。另一端可能在当前访问令牌到期或更早遇到 `401` 时尝试兑换旧值，报错并要求登录，重新导入同一授权还会重现这种分叉。 |
 
-评估长期运行能力时，应检查刷新失败如何暴露、旧凭据如何失效、新凭据怎样保存和被其他调用方重新读取。原子写文件可以减少半写状态，但不能单独解决服务端刷新令牌轮转的竞争；“支持自动刷新”和“能够安全共享同一授权”需要分别验证。
+需要 Codex 和 DSH 等工具各自长期运行时，为各工具独立完成 OAuth 登录，由各自持有并维护其授权。 [软链解析与写入检查](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/login/src/auth/storage_file.rs#L10-L58) · [文件替换](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/login/src/auth/storage.rs#L259-L299)
 
 ### <a id="auth-sharing"></a>跨程序复用凭据
 
