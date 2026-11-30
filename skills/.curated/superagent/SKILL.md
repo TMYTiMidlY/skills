@@ -31,6 +31,8 @@ description: 仅当用户明确指定当前会话作为 superagent 协作前台�
 
 关键派发、阶段切换或恢复时，重读当前指令、本机补充及本 skill 相关章节，核对角色与未结任务。长线协作按需接入[状态恢复](references/collaboration.md#role-and-state-recovery)、[外部事件监听](references/collaboration.md#external-events)和[前台门禁](references/collaboration.md#foreground-gates)。
 
+等候 GitHub 评论、面板变化或长 CI 时，先登记目标和原会话 ID，再把轮询交给[无模型监听器](references/github-watch.md#github-watch)。前台在批次到达后核对线上事实并推进原任务。宿主断连或重启时，按[跨宿主值守与续跑](references/github-watch.md#host-recovery)核对监听器、待确认批次和实际线程状态。
+
 ## <a id="execution-backends"></a>执行后端与模型分工
 
 按任务所需的能力、工具和权限选择后台。例如，交付 Markdown 技术方案仍需要工程后端核查实现、验证假设。原生子代理和独立模型调用均可接入，只要实际后端满足任务要求和用户指定。前台所用的模型独立于这个选择。
