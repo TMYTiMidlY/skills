@@ -2,6 +2,21 @@
 
 Orca 是 `stablyai/orca` 提供的 Agent 工作区，可在同一服务上运行终端、结构化 Chat 和 Bot，并用桌面客户端、浏览器或 Orca Mobile 接入。Agent、项目与凭据实际在执行宿主上。Debian 或 Ubuntu 无头主机需要同时提供浏览器和手机接入时，用官方桌面 `.deb` 安装，再以 `orca-ide serve` 启动服务。
 
+## <a id="common-commands"></a>常用命令速查
+
+先替换命令中的尖括号占位符。除安装和升级外，在执行宿主以 Orca 实例所属的用户、使用同一实例数据根运行这些命令。
+
+| 用途 | 命令 | 使用要点 |
+| --- | --- | --- |
+| [安装与升级](#linux-packages) | `sudo apt -o Binary::file::APT::Sandbox::User=root install -- '<path>'` | 将 `<path>` 换成已下载的官方 `.deb` 路径。升级前停止使用同一安装的实例。 |
+| [安装无头常驻服务](#headless-service) | `orca-ide serve service install --bind 127.0.0.1 --port '<port>' --refuse-public` | 换成该实例的本地端口。 |
+| [查看服务与实例状态](#headless-service) | `orca-ide serve service status`<br>`orca-ide status` | 分别核对服务单元与 Orca 实例。 |
+| [浏览器配对](#browser-pairing) | `orca-ide pair --address wss://<orca.user.example.com>` | 先在同一浏览器配置中打开裸 HTTPS 首页，通过反代 OAuth 后再打开生成的邀请。 |
+| [手机直连配对](#mobile-direct) | `orca-ide pair --mobile --address wss://<orca.user.example.com>/orca-m-<random>` | 用 Orca Mobile 扫码。轮换未使用的邀请时，在原命令末尾加 `--rotate`。 |
+| [手机 Relay 配对](#mobile-relay) | `orca-ide auth login`<br>`orca-ide pair --mobile --relay` | 先完成 Orca Cloud 登录，再生成邀请。 |
+| [Codex 多账号](#codex-accounts) | `orca-ide account add --agent codex`<br>`orca-ide account list --agent codex`<br>`orca-ide account select --agent codex --account '<account-id>'` | 认证端点需要代理时，先在运行 `account add` 的终端加载出站代理。 |
+| [应急重置主机配对身份](#mobile-direct) | `orca-ide serve reset-identity` | 先停服。重启后，所有设备都要重新配对。 |
+
 > 发行物核对基于 [Orca v1.4.283](https://github.com/stablyai/orca/releases/tag/v1.4.283)。下文源码链接以 [2026-11-30 核对的提交](https://github.com/stablyai/orca/commit/578fa6aa03dd9898c72bf0a5f798335d6c20ffda) 为准，发行标签和该提交分别作为产物与实现的证据。
 
 ## <a id="linux-packages"></a>Linux 发行包与升级
@@ -139,7 +154,11 @@ v1.4.283 部署应先验证扫码、发送消息和蜂窝网络后台重连，�
 
 > [Orca 终端的隔离条件](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/main/pty/shell-startup/codex-no-daemon-launch-command.ts#L26-L90)、[结构化会话账号目录](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/main/runtime/agent-session/environment/structured-agent-account-home.ts#L49-L97)、[Codex 守护进程与多账号目录](codex.md#app-server-routing)。
 
-**OpenAI Codex OAuth 账号。** 保留 `~/.codex` 为 **System default**。在执行宿主以 Orca 实例所属的用户运行下列命令，按终端提示完成独立登录，再从列表选账号。新开的终端使用当前选择，已经启动的窗格保留启动时的账号。结构化 Chat 和 Bot 随宿主账号选择切换，活跃回复可以先结束，后续发送再切换。避免复制同一份 OAuth `auth.json` 给两套程序同时刷新。
+**OpenAI Codex OAuth 账号。** 宿主的 **System default** 通常直接使用 `~/.codex`。使用文件存储时，Orca 启动的 Codex 与同一用户的默认 CLI 共享 `auth.json`，可以在刷新前重读对方已写入的新凭据，两个进程同时提交刷新请求时仍可能冲突。将同一登录态复制到两个独立存储后，一方轮换 `refresh_token`，另一方仍可能持旧令牌，刷新时被拒。Orca 检测到自定义 `CODEX_HOME` 时，System default 走 `codex-runtime-home/home/` 兼容镜像，凭据以文件复制并按归属和同步基线有条件地回写。仍在运行的旧镜像窗格另有兼容同步。
+
+> [System default 启动路由](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/main/codex-accounts/runtime-home/routing/runtime-home-service-launch.ts#L54-L115)、[镜像凭据同步](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/main/codex-accounts/runtime-home/credentials/runtime-home-service-auth-sync.ts#L73-L97)、[Codex 刷新前重读登录态](https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/login/src/auth/manager.rs#L3475-L3521)。
+
+在执行宿主以 Orca 实例所属的用户运行下列命令，按终端提示完成独立登录，再从列表选账号。新开的终端使用当前选择，已经启动的窗格保留启动时的账号。结构化 Chat 和 Bot 随宿主账号选择切换，活跃回复可以先结束，后续发送再切换。
 
 ```bash
 orca-ide account add --agent codex
