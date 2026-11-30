@@ -14,9 +14,9 @@ config 里的**单值**字段，表达不了 N 个——两者装不到一起，
 
 ## <a id="core-worktree-hijack"></a>core.worktree 劫持
 
-**最危险的一条，元凶是 `git submodule update`，不是 `git worktree add`。**
+子模块工作树共用 gitdir 时，`git submodule update` 可能把共享配置里的路径改写到另一个工作区。
 
-submodule 全仓库**只有一份 gitdir**（`.git/modules/<sub>`）——但这份 gitdir 是否被某个 worktree
+主工作区的 submodule 通常使用 `.git/modules/<sub>`。这份 gitdir 是否被某个 worktree
 共用，取决于你怎么在那个 worktree 里准备 submodule。**共用发生时**（先用 `git worktree add` 把
 `.git/modules/<sub>` 挂到 worktree 的 submodule 路径上，[遗留场景](#legacy-fix)与下表第三步都是这么干的），
 `core.worktree` 这个写在共享 config 里的**单值**字段要同时表达主工作区和 worktree 两个位置——
@@ -53,21 +53,16 @@ fatal: failed to recurse into submodule 'mid'
 
 | 在哪跑 | 它往哪写 `core.worktree` | 后果 |
 |---|---|---|
-| worktree 里 | **主仓库**共享的 `.git/modules/<sub>/config` | 主工作区的 submodule 变成不可访问：`fatal: cannot chdir to ...` |
-| 共享 clone 里 | **这个 clone 自己**的 `.git/modules/<sub>/config` | 主仓库完全不受影响 |
+| worktree 内的子模块已挂载共享 gitdir | **主仓库**共享的 `.git/modules/<sub>/config` | 主工作区的 submodule 可能报 `fatal: cannot chdir to ...` |
+| 独立 clone 里 | **这个 clone 自己**的 `.git/modules/<sub>/config` | 子模块路径只在该 clone 的配置中更新 |
 
-实测共享 clone：在 clone 里跑完这条命令，clone 自己产生了 24 条 `core.worktree`（正常，它有自己的
+历史隔离实测：在独立 clone 里跑完这条命令，clone 自己产生了 24 条 `core.worktree`（正常，它有自己的
 gitdir），而**主仓库污染 0、`submodule status` 异常 0、`externals/eigen` 照常可读**。
 
-区别不在「有没有小心」，在于**两份 config 到底是不是同一份**。共享 clone 把「共用」这个前提直接
-拆掉了——所以不是「这次没出事」，是**结构上出不了事**。这很重要，因为你管得住自己，
-管不住别的 session。
-
-多 session 并发时这条尤其阴险：A 建 worktree 顺手跑了 `submodule update`，B 的主工作区
-当场失去所有 submodule，而 B 完全无感——直到 build 挂了才发现，且错误信息指向别处。
-
-现代 git 靠 submodule 目录下 `.git` 文件里的 `gitdir:` 指针定位，多 worktree 场景下
-`core.worktree` **不需要存在**，出现即污染，删掉即可（见[恢复流程](#recover)）。
+独立 clone 为子模块维护各自的配置。共用 gitdir 时，一个会话运行 `submodule update` 可能影响
+另一个会话正在使用的主工作区。Git 初始化或吸收子模块 gitdir 时也会正常写入 `core.worktree`。
+诊断以该值是否指向预期目录为准，见[恢复流程](#recover)。
+[Git 2.43 写入子模块工作树配置](https://github.com/git/git/blob/v2.43.0/dir.c#L3983-L4013)
 
 ## <a id="private-gitdir"></a>worktree 私有的 submodule gitdir
 
@@ -97,7 +92,7 @@ worktree 里该 submodule 的 `.git` 文件就指向这里，主仓库的 `.git/
   既不提供额外保护，也不引入额外风险。
 - 被改写那两行的现场与[劫持](#core-worktree-hijack)一节记录的一致：错误相对路径、
   `git -C <sub> rev-parse --show-toplevel` 报 `fatal: cannot chdir to ...`；按[恢复流程](#recover)
-  第 1 步递归清 `core.worktree` 后，11 条劫持归零、submodule 全部复活（同批实测）。
+  核对受影响的配置路径。历史实测的 11 个异常子模块均恢复可读。
 
 代价与边界：
 
@@ -117,7 +112,7 @@ worktree 里该 submodule 的 `.git` 文件就指向这里，主仓库的 `.git/
 不会复用旧条目。跨 session 反复建 worktree 会一直堆积。
 
 实测某仓库积到 **168 条注册，其中 120 条是失效的**，最老的来自四个月前早已删除的目录。
-所以[遗留场景](#legacy-fix)跑完要顺手 `prune`，别攒。
+需要清理时，先核对相关 gitdir 的 `worktree prune --dry-run -v` 输出，再按[恢复流程](#recover)确认范围。
 
 ## <a id="foreach-blind-spot"></a>`git submodule foreach --recursive` 的遍历盲区
 
@@ -126,8 +121,8 @@ worktree 里该 submodule 的 `.git` 文件就指向这里，主仓库的 `.git/
 
 实测：用 `git submodule foreach --recursive 'git worktree prune'` 清完，仍有 **15 条**失效注册
 残留在 3 个未初始化的深层 submodule 里（`CoolProp/externals/msgpack-c/external/boost/predef`
-之类）。**清理一律走 `find .git/modules -type d -name worktrees` + `git --git-dir=`**，
-它按磁盘上真实存在的 gitdir 遍历，没有盲区。
+之类）。可从超项目的实际共用 gitdir 查找 `modules` 下的 `worktrees` 注册目录，作为待核对清单。
+清理时逐个确认，使用 `git --git-dir=<已核对的子模块 gitdir> worktree prune --dry-run -v` 查看拟清理项。
 
 ## <a id="manual-delete"></a>手删 `worktrees/` 会连活注册一起删
 
@@ -145,113 +140,71 @@ done
 
 ## <a id="no-auto-submodule"></a>worktree 不会自动带上 submodule
 
-主仓库的 worktree **不会**自动为 submodule 建立对应 worktree。不处理的话，submodule 在
-worktree 里回退到主仓库的 submodule 路径，读写会串到主仓库；目录也可能是空的，构建会失败
-而且错误信息通常指向别处。建完 worktree 先 `git submodule status` 确认，别等到 build 报错。
+主仓库的 worktree **不会**自动为 submodule 建立对应 worktree。目录可能为空。若它已经有
+指向共享 gitdir 的 `.git` 文件，应检查实际工作树路径。建完 worktree 用 `git submodule status`
+核对初始化和检出状态。
 
 要在 worktree 里填上 submodule，两条路差别很大：**从零** `git submodule update --init`
 走[私有 gitdir](#private-gitdir)、不碰主仓库；而对**已经 `git worktree add` 挂过共享 gitdir**
 的 submodule 再跑 `git submodule update`，就是[劫持](#core-worktree-hijack)现场。
-后者已发生时用[遗留场景](#legacy-fix)那套 `ls-tree` + `checkout --detach` 收拾。
+若共享配置已被改写，先按[恢复流程](#recover)恢复路径。已有子模块工作树需要对齐时，按[遗留场景](#legacy-fix)核对一个路径。
 
 ## <a id="legacy-fix"></a>遗留场景：给已有 submodule worktree 对齐版本
 
-> ⚠️ 下面的写法能规避[劫持](#core-worktree-hijack)，但规避不了 `--force` 累积等其余问题——治标不治本。
-> 只在已有 worktree 必须就地修复时使用。可以重建时，采用[独立 clone](workspace.md#shared-clone)。
->
-> **先核对本次任务依赖。** 只处理任务需要读取、测试或构建的子模块。
->
-> **再问「非得共用主仓库那份 gitdir 吗」**：只要 submodule 在这个 worktree 里还没被
-> `git worktree add` 挂过，直接 `git submodule update --init` 就够了，走[私有 gitdir](#private-gitdir)、
-> 不需要下面这套。下面这套是给「共享 gitdir 已经挂上去了」的既成事实收尾的。
+已有 worktree 必须就地保留时，只对任务所需且已检出的子模块对齐。可以重建时，采用
+[独立 clone](workspace.md#shared-clone)。尚未附着 gitdir 的子模块可按[私有 gitdir](#private-gitdir)
+的方式初始化。早期事故的全量 `foreach` 做法只保留在[实测矩阵](#private-gitdir)。
+
+将 `SUPER_WORKTREE` 设为目标超项目 worktree，`SUBMODULE_PATH` 设为经确认的相对路径。
+有嵌套时，从外向内逐层处理，以直接包含该 gitlink 的工作树作为本次 `SUPER_WORKTREE`。
+先从子模块的 `git worktree list --porcelain` 和 `.git` 指针确认正确的工作树，记录共享配置
+里的 `core.worktree` 原值。已有路径劫持时先[修复配置](#recover)。
 
 ```bash
-NEW="$PWD"
-cd "$MAIN_REPO"
-git submodule foreach --recursive '[ -e "'"$NEW"'/$displaypath/.git" ] || git worktree add --detach --force "'"$NEW"'/$displaypath" HEAD'
+super=${SUPER_WORKTREE:?请先确认目标超项目工作树}
+sub=${SUBMODULE_PATH:?请先确认子模块相对路径}
+IFS= read -r -d '' entry < <(git --literal-pathspecs -C "$super" ls-tree -z HEAD -- "$sub") || exit 1
+[[ $entry == "160000 commit "*$'\t'"$sub" ]] || exit 1
+oid=${entry%%$'\t'*}
+oid=${oid##* }
 
-# 把每个 submodule 对齐到【新 worktree 的 HEAD】所记录的 commit。
-# ⚠️ 这里绝对不能用 `git submodule update`——它会劫持主工作区
-sync_submodules() {
-    git -C "$1" ls-tree HEAD | awk '$2=="commit"{print $3" "$4}' | while read -r sha path; do
-        git -C "$1/$path" cat-file -e "$sha^{commit}" 2>/dev/null || git -C "$1/$path" fetch -q
-        git -C "$1/$path" checkout -q --detach "$sha"
-        sync_submodules "$1/$path"
-    done
-}
-sync_submodules "$NEW"
-
-# 收尾：清掉本次 --force 新增的失效注册
-find .git/modules -type d -name worktrees | while read -r d; do
-    git --git-dir="$(dirname "$d")" worktree prune
-done
+target=$(cd "$super/$sub" && pwd -P) || exit 1
+actual=$(git -C "$target" rev-parse --show-toplevel) || exit 1
+test "$actual" = "$target" || exit 1
+status=$(git -C "$target" status --porcelain) || exit 1
+test -z "$status" || exit 1
+git -C "$target" cat-file -e "$oid^{commit}" || exit 1
+git -C "$target" checkout --no-recurse-submodules --detach "$oid" || exit 1
 ```
 
-关键点：
-
-- `$displaypath` 由 `git submodule foreach` 注入，是 submodule 相对主仓库的路径
-- 已存在的 submodule worktree 跳过创建（`[ -e ... ] ||`）
-- `--detach` 避免分支冲突
-- `--force` 容忍旧元数据残留，但会[累积注册](#force-piles-up)，所以末尾要 `prune`
-- `sync_submodules` 递归走 `ls-tree`，只对本 worktree 的目录做 `checkout --detach`，
-  全程不碰共享 config——这是替代 `git submodule update --recursive` 的关键。
-  实测递归两层跑完，两层的 `core.worktree` 都纹丝不动
-- `worktree add --detach … HEAD` 用的是**主仓库**当前的 submodule SHA；若新 worktree
-  基于别的分支，SHA 可能不同，`sync_submodules` 负责纠正（必要时先 `fetch`）
-- **这套只保护你自己这一次操作。** 任何人（别的 session、你自己手滑）在任一 worktree 里
-  跑一次 `git submodule update`，主工作区的 submodule 照样立刻变成不可访问。独立 clone 可隔离这类配置修改。
+缺少对象时先确认获准的子模块来源，再获取该提交并重查。目标工作树有草稿时先保存，确认工作区干净后再对齐。
+完成后比对目标 `HEAD` 和超项目记录的 SHA，并复查主工作区的子模块路径和共享配置。
+使用共享 gitdir 的其他会话仍应避开会改写该配置的更新路径。
+[Git 2.43 ls-tree](https://git-scm.com/docs/git-ls-tree/2.43.0)
 
 ## <a id="diagnose"></a>动手前的诊断
 
 ```bash
-cd "$MAIN_REPO"
+cd "${MAIN_REPO:?请先确认主工作区}" || exit 1
 
 # 有哪些 worktree、哪些是活的
 git worktree list
 
-# 有没有 core.worktree 劫持（含嵌套 submodule，必须递归 find）
-find .git/modules -name config -exec grep -Hn "^[[:space:]]*worktree[[:space:]]*=" {} +
-
-# 失效注册有多少、分别是谁（--dry-run 只报不删）
-find .git/modules -type d -name worktrees | while read -r d; do
-    git --git-dir="$(dirname "$d")" worktree prune --dry-run -v
-done
-
-# 某个 submodule 的注册各指向哪、死活如何（SUB 填 submodule 路径）
-SUB=externals/foo
-for e in ".git/modules/$SUB/worktrees"/*/; do
-    g=$(cat "$e/gitdir"); [ -e "$g" ] && s=存活 || s=失效
-    echo "$(basename "$e") -> $g [$s]"
-done
+# SUBMODULE_GITDIR 取自主工作区中受影响子模块的 .git 指针，并解析为绝对路径
+git config -f "${SUBMODULE_GITDIR:?请先确认子模块 gitdir}/config" --get core.worktree
+git --git-dir="$SUBMODULE_GITDIR" worktree list --porcelain
+git --git-dir="$SUBMODULE_GITDIR" worktree prune --dry-run -v
 ```
 
 ## <a id="recover"></a>恢复流程
 
-症状：`git` 报 worktree 相关错误、submodule 状态错乱、或某个 worktree 的 submodule 读写串到了
-别的目录。按顺序做，每步都先看诊断输出再执行：
-
-```bash
-cd "$MAIN_REPO"
-
-# 1. 撤掉 core.worktree 劫持。必须递归 find，嵌套 submodule 的 config
-#    藏在 .git/modules/<a>/modules/<b>/... 里，单层通配会漏掉
-find .git/modules -name config -print0 \
-  | xargs -0 grep -l "^[[:space:]]*worktree[[:space:]]*=" 2>/dev/null \
-  | xargs -r sed -i '/^[[:space:]]*worktree[[:space:]]*=/d'
-
-# 2. 清掉失效的 worktree 注册。逐 gitdir 调 prune，不要用 submodule foreach（有盲区）
-find .git/modules -type d -name worktrees | while read -r d; do
-    git --git-dir="$(dirname "$d")" worktree prune -v
-done
-git worktree prune -v          # 主仓库自己也要清一次
-
-# 3. 复查：前两条应为 0，第三条应只剩你确实还在用的 worktree
-find .git/modules -name config -exec grep -l "^[[:space:]]*worktree[[:space:]]*=" {} + | wc -l
-git submodule status | grep -c '^[+-]'
-git worktree list
-```
-
-上面用 `sed` 批量撤 `core.worktree` 是兜底写法；只修一个已知 submodule 时更精确的是
-`git config -f .git/modules/<sub>/config --unset core.worktree`。
-
-清完若 submodule 仍错乱，再从头走一遍建工作区的流程。
+1. 对报错的子模块比对主工作区、附属 worktree 的 `.git` 指针与注册。解析 `core.worktree` 的相对值时，
+   以包含该配置的 gitdir 为基准。确认异常配置和预期值之前停在诊断步骤。
+2. 备份该子模块的 `config` 并暂停对同一配置的并发写入。只对确认受影响的配置运行
+   `git config -f "$SUBMODULE_GITDIR/config" core.worktree "$EXPECTED_WORKTREE"`，
+   其中 `EXPECTED_WORKTREE` 来自已核实的主工作区。仅当确认原状态没有该项且当前布局支持它缺省时，
+   才对该配置撤掉异常的键。
+3. 在主工作区和目标 worktree 各自核对 `git rev-parse --show-toplevel` 和超项目的
+   `git submodule status -- <path>`。核验失败时恢复备份并继续取证。
+4. 失效注册另行处理。先在已确认的 gitdir 查看 `worktree prune --dry-run -v` 的输出，
+   确认条目确已失效且获准清理后，才运行同范围的 `worktree prune -v`。

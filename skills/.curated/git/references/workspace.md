@@ -108,10 +108,8 @@ NEED_SUBMODULES=0
 [ "$NEED_SUBMODULES" = 1 ] && RECURSE=(--recurse-submodules) || RECURSE=()
 
 mkdir -p "$(dirname "$NEW")"
-git -c submodule.alternateLocation=superproject \
-    -c submodule.alternateErrorStrategy=info \
-    clone --reference "$MAIN_REPO" --dissociate "${RECURSE[@]}" \
-          --branch "$BASE" "$MAIN_REPO" "$NEW" || exit 1
+git clone --reference "$MAIN_REPO" --dissociate "${RECURSE[@]}" \
+    --branch "$BASE" "$MAIN_REPO" "$NEW" || exit 1
 
 cd "$NEW" || exit 1
 git checkout -b "$BRANCH_NAME" || exit 1
@@ -125,16 +123,15 @@ git remote add local "$MAIN_REPO"
 
 - `--reference` 利用参考仓库减少获取成本，`--dissociate` 在 clone 完成时复制所需的借用对象。
   代价是占用本地空间，不能继续承诺“几乎不复制”。
-- `submodule.alternateLocation=superproject` 允许 submodule 初始化时根据超项目的 alternates
-  推导参考位置；`alternateErrorStrategy=info` 允许推导失败时提示并退回正常 clone。
-  它们不负责保留源对象，也不是备份策略。
 - 每个 submodule 都是另一个仓库。完成递归初始化后，以及以后补初始化时，都应逐个检查
   `git rev-parse --git-path objects/info/alternates` 指出的文件；仍有借用时按
   [解除依赖](#detach-objects)处理，不凭超项目的一个 flag 推定所有子仓库都已独立。
 
-> submodule 参数见 [Git 2.43 · alternateLocation / alternateErrorStrategy](https://github.com/git/git/blob/v2.43.0/Documentation/config/submodule.txt#L96-L110)。
-> Git 2.47.3 的隔离样例中，上述递归 clone 完成后超项目与已初始化子仓库均没有活动 alternates，
-> 且 `git fsck --full` 通过；这是该版本样例，不替代其他版本和后续初始化的检查。
+> Git 2.43 在 checkout 和递归初始化前先解除超项目的借用。只有持续借用的超项目还保有可用的
+> alternates 时，`submodule.alternateLocation=superproject` 才能据此推导子模块参考仓库。
+> `submodule.alternateErrorStrategy=info` 在推导失败时提示并允许普通 clone。
+> [Git 2.43 的 clone 顺序](https://github.com/git/git/blob/v2.43.0/builtin/clone.c#L1424-L1432)、
+> [子模块参考配置](https://github.com/git/git/blob/v2.43.0/Documentation/config/submodule.txt#L96-L110)
 
 命名约定（与 worktree 同构，只换容器目录名和前缀）：
 
@@ -176,13 +173,12 @@ git -C "$MAIN_REPO" fetch "$NEW" "$BRANCH_NAME":"$BRANCH_NAME"
 
 ### 事后补 submodule
 
-任务后来需要 submodule 时可以补初始化；完成后同样检查新子仓库的对象依赖：
+任务后来需要 submodule 时，先确认要初始化的路径。示例把 `SUBMODULE_PATH` 设为当前超项目中的
+一个子模块路径，`--recursive` 也会初始化它下方的子模块。完成后检查新子仓库的对象依赖。
 
 ```bash
-cd "$NEW"
-git -c submodule.alternateLocation=superproject \
-    -c submodule.alternateErrorStrategy=info \
-    submodule update --init --recursive
+cd "${NEW:?请先设置独立 clone 的路径}" || exit 1
+git --literal-pathspecs submodule update --init --recursive -- "${SUBMODULE_PATH:?请先确认子模块路径}"
 ```
 
 原先持续借用模式下补做的记录为 2 分 40 秒（初始递归 clone 为 1 分 37 秒），
@@ -221,28 +217,41 @@ SU2-Quantum 实测（11 个顶层 + 16 个嵌套 submodule，主仓库 `.git` = 
 
 ### <a id="detach-objects"></a>解除已有对象借用
 
-在源对象仍完整可读、没有并发回收且本地空间充足时，先复制当前仓库需要的对象，
-再移走 alternates，最后在没有该依赖的情况下检查完整性。不要先移走 alternates，也不要
-用 `repack --local` 代替这里的 `repack -a`。
+源对象须完整可读，操作期间暂停源仓库的对象回收与当前副本的并发维护，并核对本地空间。
+在正常打开目标仓库的 shell 中运行，确保没有 `GIT_DIR`、`GIT_COMMON_DIR`、`GIT_WORK_TREE` 等
+仓库定位覆盖。把 `REPO_DIR` 设为已确认的超项目或已检出的子模块根目录，每次只处理一个仓库。
+示例先复制借用对象，再在同一仓库内暂存 alternates，最后在无外加对象目录的情况下检查完整性。
 
 ```bash
-cd "$NEW" || exit 1
-git repack -a || exit 1
-alt=$(git rev-parse --git-path objects/info/alternates) || exit 1
-if [ -f "$alt" ]; then trash-put "$alt" || exit 1; fi
-git fsck --full || exit 1
+(
+    set -e
+    cd "${REPO_DIR:?请先确认仓库根目录}"
+    test "$(git rev-parse --show-toplevel)" = "$(pwd -P)"
+    unset GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
+    alt=$(git rev-parse --path-format=absolute --git-path objects/info/alternates)
+    if [ ! -f "$alt" ]; then
+        git fsck --full
+        exit
+    fi
 
-git submodule foreach --recursive '
-    git repack -a &&
-    alt=$(git rev-parse --git-path objects/info/alternates) &&
-    { [ ! -f "$alt" ] || trash-put "$alt"; } &&
-    git fsck --full
-' || exit 1
+    git repack -a
+    backup=$(mktemp -d "${alt%/*}/alternates-backup.XXXXXX")
+    printf 'alternates 备份目录：%s\n' "$backup"
+    mv -- "$alt" "$backup/alternates"
+    if git fsck --full; then
+        trash-put "$backup"
+    else
+        mv -- "$backup/alternates" "$alt"
+        exit 1
+    fi
+)
 ```
 
-`foreach` 只访问已 checkout 的子模块，不覆盖未初始化或失效注册的仓库；以后初始化仍需检查。
-这里也只解除 alternates 依赖，不承诺恢复已经丢失的对象、保存不可达历史，或取消 partial clone
-的 promisor 远端依赖。某一步失败就停止，不继续清理源端；保留日志以便从其他完整副本恢复。
+用 `git submodule status --recursive` 枚举当前子模块，再对已检出的需要解除借用的路径逐个运行。
+未初始化和失效注册不在这次验证范围。若中断时 alternates 已移开且验证尚未通过，从打印的备份目录
+移回原位置后停止。若源对象已丢失，保留原引用和日志，从其他完整副本恢复。这里解除的是 alternates
+依赖，不涵盖不可达历史或 partial clone 的 promisor 远端。复制时使用 `repack -a`，
+`repack --local` 会排除借用对象。
 
 > `repack -a` 解除借用的依据见 [Git 2.43 · git-clone](https://git-scm.com/docs/git-clone/2.43.0)。
 > 空间会随实际复制的对象增加；历史案例的全量对象约 3.4G，仅作该环境的容量参考。
@@ -366,7 +375,6 @@ submodule 的 `.git/modules/**/worktrees/` 里都有一份），只能靠事后 
 |---|---|---|
 | 在 worktree 里对齐 submodule 版本 | `ls-tree` + `git -C <path> checkout --detach` | `git submodule update`（[会劫持主工作区](submodule-hazards.md#core-worktree-hijack)） |
 | 删掉**失效**的 worktree 注册 | `git worktree prune` | [手删 `worktrees/*`](submodule-hazards.md#manual-delete) |
-| 撤掉被劫持的 `core.worktree` | `git config -f <gitdir>/config --unset core.worktree` | 手改 config 文本 |
-| 批量撤 `core.worktree`（含嵌套） | 递归 `find .git/modules -name config`（见[恢复流程](submodule-hazards.md#recover)） | 单层通配 `.git/modules/*/config` |
+| 修正被劫持的 `core.worktree` | 比对预期路径并备份，再修正确认受影响的配置，见[恢复流程](submodule-hazards.md#recover) | 用通配或正则批量删除子模块配置 |
 | 遍历所有 submodule 的 gitdir | `find .git/modules -type d -name worktrees` | `git submodule foreach --recursive`（[有盲区](submodule-hazards.md#foreach-blind-spot)） |
 | 看清当前状态 | `git worktree list` / `prune --dry-run -v`（见[动手前的诊断](submodule-hazards.md#diagnose)） | 直接跑破坏性命令 |
