@@ -322,6 +322,7 @@ Bot 默认通过 `orca orchestration worker-start --worktree new-child --repo <�
 | Claude Code 结构化 Chat / Bot | 由 Claude Agent SDK 启动 CLI，用 `stream-json` 交换消息。 | [Claude SDK 连接](https://github.com/stablyai/orca/blob/v1.4.283/src/main/claude/claude-stream-json-connection.ts#L102-L136) |
 | Pi 结构化 Chat / Bot | 以 `pi --mode rpc` 启动，通过 Pi RPC 通信。 | [Pi 启动](https://github.com/stablyai/orca/blob/v1.4.283/src/main/pi/rpc/launch/rpc-launch.ts#L176-L185) |
 | Antigravity、Kimi、MiMo 等结构化 Chat / Bot | 通过 ACP（Agent Client Protocol）接入。 | [结构化运行器注册](https://github.com/stablyai/orca/blob/v1.4.283/src/main/runtime/agent-session/installation/structured-agent-runtime-metadata.ts#L161-L210)、[ACP 适配器目录](https://github.com/stablyai/orca/blob/v1.4.283/src/main/acp/launch/acp-launch-registry.ts#L170-L193) |
+| ZCode 终端窗格 | 从执行宿主 `PATH` 解析 `zcode` 并预检 TUI 能力，待输入框就绪后向 PTY 写入首条提示。 | [ZCode 启动、Hooks 与恢复](zcode.md#orca) |
 
 Windows 上直接打开的普通 WSL 工作区需启用实验性 **WSL distros as hosts**，并将项目加入该宿主后才能使用结构化 Chat；Linux 上若 Antigravity 面板提示缺少 `secret-tool`，安装 `libsecret-tools` 可恢复单账号读取（终端窗格可继续直接运行 `agy`）。
 
