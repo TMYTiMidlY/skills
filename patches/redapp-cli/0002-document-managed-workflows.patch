@@ -1,0 +1,293 @@
+Subject: Document the managed workflow and recovery after login or an interrupted write
+
+--- a/SKILL.md
++++ b/SKILL.md
+@@ -1,12 +1,10 @@
+ ---
+ name: redapp-cli
+-description: 使用 redapp CLI 启动小工具本地模拟器调试、查询小红书小工具、上传代码包和图片、生成手机预览、送审新版本、修改基础信息，或排查 CLI 登录与接口错误。适用于小工具操作和使用教程；上传 Skill 到 SkillHub 使用 redskillhub-upload。
++description: 使用 redapp 调试、查询、上传、真机预览或送审小红书小工具。通过受管入口处理登录、凭据写回与跨回合授权。
+ ---
+
+ # 小红书小工具 CLI
+
+-把用户请求转换成当前 `redapp` 命令，给出可执行步骤并依据真实回执报告结果。用户只问用法时给命令；要求执行时，在已授权范围内完成操作。
+-
+ ## 动态版本门禁
+
+ `redapp` 由 npm 包 `redskillhub-upload` 提供。通过创服下发的可信口令使用本 Skill 时，执行任何 `redapp` 命令前，必须先从本 Skill 目录运行版本门禁：
+@@ -19,62 +17,46 @@
+ node "<SKILL_DIR>/scripts/ensure-cli.mjs"
+ ```
+
+-读取 `CLI_VERSION_JSON`；只有 `status=current|installed|updated` 才继续，并以其中的 `version`、`tag`、`env` 作为本次实际运行依据。状态为 `error`、字段缺失或无法解析时立即停止，不使用本地源码或其他版本线兜底。
+-
+-`--env` 选择小工具后端和凭证目录，`--npm-policy`/`--npm-tag` 选择 npm 包版本，两者互不替代。Beta 的 `beta-first` 仅在 `beta` 对应的目标正式版本高于默认正式版本时使用预发布包，正式版追平后自动回到正式版本；默认口令不传这些参数，由门禁使用正式版本和默认线上后端。后续每条 `redapp` 命令都必须携带 `--agent`；Beta 还必须显式携带 `--env beta`，默认口令不附加环境参数。
++读取 `CLI_VERSION_JSON`。仅在 `status=current|installed|updated` 且包含 `version`、`tag` 和 `env` 时继续，沿用所核验的 npm 入口。
+
+-外层口令应使用当前进程专用的用户可写 npm prefix/cache，不永久修改 npm 配置。版本门禁只验证安装版本和 `redapp` 命令协议，不提前要求业务登录；需要访问接口时再按登录流程处理。
++`--env` 选择后端和凭据目录。`--npm-policy` 和 `--npm-tag` 选择 npm 包版本。使用当前进程专用的 npm prefix/cache，详细条件见[安装与排错](references/operations.md)。
+
+ ## 先确定入口、环境和来源
+
+ - 包名是 `redskillhub-upload`，同一个 npm 包提供 `redapp` 和 `redskillhub-upload` 两个命令。
+ - 只有用户明确要求开发或验证当前仓库源码时，才使用 `node "<REPO>/cli/redapp/index.mjs"`，下文 `redapp` 可以整体替换为此入口。创服口令或 npm Beta/正式包验收必须使用版本门禁选出的全局命令，不得回退本地源码并把结果归因于已发布包。
+ - 首次使用、切换入口或升级后，按 [安装与排错](references/operations.md#验证命令协议) 验证实际入口、版本、命令和计划协议；仅存在 `redapp` 命令不足以证明兼容。不要假定 npm 已发布当前源码。
+-- 先根据触发口令设置环境参数占位符：Beta 为 `ENV_ARGS="--env beta"`，默认口令为 `ENV_ARGS=""`。所有业务步骤保持同一组参数，并与版本门禁的 `CLI_VERSION_JSON.env` 一致；不要把占位符原样交给 shell。
++- 业务操作全程沿用版本门禁返回的环境。Beta 在封装的 `start` 后、子命令前传 `--env beta`。
+ - 查询、预览、送审和编辑需要 `--source`；它是后端登记的三方来源，不是客户端类型。此项目已确认的联调来源为 `thirdAgent`；不要沿用错误的 `web` 或把文档示例 `cowork` 当成通用配置。其他接入方使用其实际分配值。
+ - 当前仓库 beta 默认网关为 `https://edith-qinweiheng.sl.beta.xiaohongshu.com`，prod 为 `https://edith.xiaohongshu.com`。版本或部署可能改变默认值，诊断时核对 CLI 配置与 dry-run 的 `plan.apiBase`。`--api-base` 优先于 `SKILLHUB_UPLOAD_API_BASE`，后者优先于默认值；只使用用户或后端确认的地址。
+ - `upload` 不接受 `--source`；其上传授权内部使用的 `source=web` 与小工具三方来源不是同一个参数，不要改写它来规避校验。
+
+ ## 本地开发调试
+
+-用户要求启动模拟器或本地调试时，按 [dev 使用流程](references/dev.md) 执行 `redapp dev --dir "./dist" <ENV_ARGS> --agent`。需要 Node.js 20+；首次自动安装公开包 `@skillbuilder/miniapp-simulator@0.2.0`。dev 不使用发布登录、不接受 --source 或 --api-base，不能将业务泳道参数追加到它；无需填写发布表单。保留进程并交付实际 URL，结束时关闭服务。dev 不能替代送审前手机扫码预览。
++本地调试按 [dev 使用流程](references/dev.md) 执行 `redapp dev --dir "./dist" --agent`。模拟器需要 Node.js 20+，首次运行安装随 CLI 锁定的模拟器版本。保留进程并交付返回的本地 URL。送审前另做真机扫码。
+
+-## 登录与输出
++## <a id="managed-auth"></a>受管登录与业务命令
+
+-Agent 发起的每次 CLI 调用都显式添加 `--agent`，包括查询、上传、dry-run 和 confirm。业务命令也可能触发自动登录；遗漏此参数会影响二维码和结构化提示的展示。npm、node 自身的安装或版本查询不加此参数。
+-
+-直接复用 Skill CLI 的登录、token 续期和环境隔离。已有同环境登录无需再扫码，真实请求会自动检查凭证。需要明确登录时：
++查询和预览也可能隐式续期。统一用 [redapp_safe.py](scripts/redapp_safe.py) 管理会读取或更新登录的命令。它自动加 `--agent`，在调用方、托管服务以及刷新或换取凭据前检查实际写回位置。凭据文件是单文件挂载点、目录不可写或原子替换失败时，中止该请求。禁止只读绑定凭据文件或复制真实凭据绕过检查。
+
+ ```bash
+-redapp login <ENV_ARGS> --agent
+-redapp whoami <ENV_ARGS> --agent
++uv run "<SKILL_DIR>/scripts/redapp_safe.py" start login
++uv run "<SKILL_DIR>/scripts/redapp_safe.py" status "<TASK_ID>"
+ ```
+
+-`ENV_ARGS` 不是可直接执行的字面量：Beta 口令替换为 `--env beta`，默认口令删除该占位符，并在本次流程中保持一致。
+-
+-登录出现 `PROMPT:<json>` 时，按 [跨 Agent 展示登录和预览](references/operations.md#跨-agent-展示登录和预览) 展示二维码或链接。保持当前 CLI 进程等待授权，不另起重复登录；只使用返回字段。
+-
+-读取 `RESULT_JSON:<json>` 作为最终回执；`UPLOAD_PROGRESS:<number>` 只是上传进度。不要把退出码 0、HTTP 200 或上传 100% 单独当成业务成功。日常用法不需要用户复制 token。
++发起命令退出后由 `systemd --user` 继续轮询。确认服务存活后，按[授权交接](references/operations.md#authorization-handoff)同时私下交付 `userCode`、`authorizeH5Url`、可打开的 `qrCodePath` 附件和绝对期限 `expiresAt`。后续仅查询原任务的 `RESULT_JSON` 与凭据落盘结果。
+
+ ## 按任务选命令
+
+-以下命令使用环境参数占位符；执行前按触发口令替换或删除 `ENV_ARGS`。`thirdAgent` 是当前已确认的联调来源，其他接入方使用其实际分配值。
+-
+ | 用户意图 | 命令 | 结果要点 |
+ | --- | --- | --- |
+-| 查询可选类目、权限 | `redapp config --source thirdAgent <ENV_ARGS> --agent` | 使用返回的 `categories[].code`、`authorizations[].code` |
+-| 查询最近列表 | `redapp list --source thirdAgent <ENV_ARGS> --page-num 1 --page-size 20 --agent` | `data.apps`、`data.total`；含未发布和审核中记录，不是仅已发布列表 |
+-| 查看状态、驳回原因 | `redapp status --source thirdAgent <ENV_ARGS> --app-id "<APP_ID>" --agent` | 使用 list 或提交回执里的真实 appId |
+-| 查看历史版本 | `redapp history --source thirdAgent <ENV_ARGS> --app-id "<APP_ID>" --agent` | 历史审核状态与展示状态分别解释 |
+-| 上传 ZIP、图标或封面 | `redapp upload --file "<FILE>" --type pkg <ENV_ARGS> --agent --dry-run` | 先 dry-run，再确认；保留 fileId 和 md5 |
+-| 手机预览 | `redapp preview --source thirdAgent <ENV_ARGS> --agent --file "./preview.json" --dry-run` | 使用上传回执制作 JSON，可输出二维码 |
+-| 新建或送审新版本 | `redapp submit --source thirdAgent <ENV_ARGS> --agent --file "./submit.json" --dry-run` | 新建不填 appId；新版本填写 appId 与新 version |
+-| 修改名称、简介或图片 | `redapp edit --source thirdAgent <ENV_ARGS> --agent --file "./edit.json" --dry-run` | `appId` 加至少一个待修改字段，未改字段省略并保留原值；改代码包走 submit |
++| 查询类目及权限、列表、状态和历史 | `config`、`list`、`status`、`history` | 用分配的 `--source`。状态和历史用已核实的 `--app-id` |
++| 上传 ZIP 或图片 | `upload` | 保留 `fileId` 和 ZIP 的 `md5` |
++| 真机预览 | `preview` | 确认执行时用 `--qr-out` 同时取得二维码和链接 |
++| 送审与编辑 | `submit`、`edit` | 送审前确认本次真机预览通过。编辑传 `appId` 和实际改动字段 |
+
+ 用户要上传、预览、送审或编辑时，读取 [从文件到预览和送审](references/workflows.md)，使用其中的 JSON 字段与两阶段命令。不要使用旧版的 `app list`、`preview create`、`--plan`、`--protocol-ack`；当前入口不支持这些语法。
+
+-**edit 只传 appId 和待修改字段，至少改一项。** 未改的名称、简介、图标、封面省略，后端保留原值；不要为只改名称而向用户索要简介或图标。实际传入的值必须是非空白字符串，名称/简介各最多 14 个字符。查询结果的 `description` 对应写入字段 `slogan`，图片 URL 不能当作 fileId。局部编辑需要部署配套后端修复，旧服务拒绝时报告错误，不猜测字段绕过。
+-
+ ## 少交互的上传引导
+
+ - 用户说“帮我上传小工具”时，直接承担文件检查、参数组装和命令执行，按 [上传引导](references/workflows.md#上传引导) 推进，不把 CLI 教程或长问卷交回给用户。
+@@ -88,7 +70,7 @@
+
+ 新建送审和已有小工具的新版本都必须先为本次待提交内容生成预览二维码，让用户扫码体验，并取得用户明确的“预览通过”反馈后才能执行 submit 的 confirm。先前的送审授权、二维码生成成功、用户仅说“已扫码”或等待超时都不能替代预览通过。该要求由 Skill 流程执行，CLI/API 本身没有此门禁。
+
+-使用 `preview --qr-out` 生成二维码并展示；不能内嵌图片时给出用户可打开的二维码文件及预览链接。无法生成或交付可扫描二维码、预览接口失败或用户尚未确认通过时，停在待预览阶段。具体流程见 [强制手机预览](references/workflows.md#4-送审前强制手机预览)。
++具体流程见[真机预览](references/workflows.md#phone-preview)，包含预览码时效和电脑端发稿的实测边界。
+
+ ## 写入执行约定
+
+--- a/references/operations.md
++++ b/references/operations.md
+@@ -13,7 +13,7 @@
+ node cli/redapp/index.mjs --help <ENV_ARGS> --agent
+ ```
+
+-之后把文档里的 `redapp` 替换成 `node "<REPO>/cli/redapp/index.mjs"` 即可。需要全局命令时，可在用户授权的安装范围内从仓库运行 `npm install -g .`。
++直接查看帮助或调试源码时可用该 Node 入口。若要测试受管入口，先完成本地安装，再用 `start --cli "<实际 redapp 可执行路径>"` 选择该源码版本。
+
+ ### npm 安装版
+
+@@ -56,30 +56,29 @@
+
+ 把入口、包版本、验证时间和结果写入本次操作记录；没有写入流程时留在会话摘要即可。npm 的 `@beta` 是分发标签，`--env beta` 是 API 环境，二者互不替代；安装 beta 包后仍需显式指定 API 环境。
+
+-## 登录、取消和退出
++## <a id="managed-cli"></a>受管命令
++
++需要 Linux 的 `systemd --user`、`trash-put`、`uv` 和版本门禁选出的 npm CLI。以同一用户启动。Beta 在 `start` 和子命令之间加 `--env beta`。有自定义网关或来源时，传已核实的 `--api-base` 或 `--source`。托管进程不会直接沿用这些参数的环境变量别名。
+
+ ```bash
+-redapp login <ENV_ARGS> --agent
+-redapp whoami <ENV_ARGS> --agent
+-redapp login --cancel <ENV_ARGS> --agent
+-redapp logout <ENV_ARGS> --agent
++uv run "<SKILL_DIR>/scripts/redapp_safe.py" start login
++uv run "<SKILL_DIR>/scripts/redapp_safe.py" start whoami
++uv run "<SKILL_DIR>/scripts/redapp_safe.py" status "<TASK_ID>"
+ ```
+
+-执行前把 `ENV_ARGS` 按触发口令处理：Beta 替换为 `--env beta`，默认口令删除该占位符。不要把尖括号占位符原样交给 shell。
++- prod 默认写回 `~/.skillhub-upload/credentials.json`，beta 使用其下的 `beta` 目录。`SKILLHUB_UPLOAD_HOME` 仅用于指向本次实际获授权的凭据根目录。保留同目录原子替换能力，禁止用单文件挂载或复制真实凭据规避写回。此类故障先修正运行环境，避免服务端已轮换但本地落盘返回 `EBUSY`。
++- 封装串行管理同一凭据目录。查询到已有任务时继续原任务，避免同一凭据由 CLI、MCP 或其他进程同时刷新。
++- `whoami` 返回本地 `credentials.loggedIn` 和可用的脱敏账号元数据。业务结果以目标接口的 `RESULT_JSON` 为准。`CREDENTIAL_WRITE_UNSAFE` 表示刷新或换取之前的复检失败。检查目录及原任务，不自动重试写入。
++- 用户明确取消时，停止回执中的原用户服务并回读状态。涉及远端写入时先核对结果。上游 `login --cancel` 清理待授权状态，`logout` 会清除与 Skill CLI 共享的当前环境凭据，这两步各自按用户授权执行。
++
++## <a id="authorization-handoff"></a>授权交接
++
++1. 登记封装返回的 `taskId`、`service`、环境和 `expiresAt`。确认状态为 `awaiting_authorization` 且 `serviceActive: true`，再在私有交接渠道运行 `status "<TASK_ID>" --show-prompt`。
++2. 一次交付 `userCode`、`authorizeH5Url`、`qrCodePath` 对应的可扫附件和 `expiresAt`。这是随包 `mcp-server.mjs` 的四项交接要求。封装要求网页授权字段为 HTTPS，禁止用二维码解出的 `xhsdiscover://` 替代。旧版 1.0.6 使用与提示字段相符的同一待授权状态中的 `expiresAtMs`，转换为带时区的绝对截止时间。
++3. 缺字段、二维码不可访问、授权过期或原轮询停止时，暂缓交付。配对码和 H5 链接只通过受控私有渠道交给本次授权者，禁止进入普通日志、长期回执或公共图床。
++4. 用户完成授权后继续 `status "<TASK_ID>"`。登录要有成功的 `RESULT_JSON`。出现授权提示后还须核对 `credentialsWritten: true`。通过业务命令发起授权时，继续核对该命令的结果。仅扫码、服务存活或退出码成功均不足以宣告完成。
+
+-- 实际请求会复用凭证或自动续期；无需每条命令前重新登录。
+-- prod 状态在 `~/.skillhub-upload`，beta 在 `~/.skillhub-upload/beta`；`SKILLHUB_UPLOAD_HOME` 可替换共同根目录。
+-- `whoami` 只证明本地登录状态，不证明目标接口授权。
+-- `login --cancel` 取消待处理设备授权；`logout` 删除同环境的共享本地凭证，也影响 Skill CLI。不要为验证退出而清掉用户当前登录，可在隔离的测试状态目录验证。
+-- CLI 的小红书 token 与 npm 发布 token 是两套鉴权。`npm login` 不能修复小工具 API 的权限错误。
+-
+-## 跨 Agent 展示登录和预览
+-
+-- 能渲染本地图片：用当前 Agent 的图片能力展示返回的 `qrCodePath`；先确认文件存在，使用绝对路径。不要声称“二维码已展示”却只输出文件名。
+-- 不能渲染本地图片：给出可打开的绝对路径，同时提供返回的 `authorizeH5Url`，说明需在手机浏览器打开；字段未返回时不要编造链接。无法访问 Agent 所在机器文件的远程客户端优先用返回的手机授权链接，不把登录二维码上传公共图床。
+-- 登录进程使用能保留会话并增量读取输出的执行方式。出现 PROMPT 后立即交给用户扫码，继续等待同一进程的 RESULT_JSON；不能把工具返回 session ID 或用户说“已扫码”当作登录成功。环境不能维持进程时明确交接用户在本地终端完成该命令，不能后台反复启动登录。
+-- 用户明确取消或本次进程返回超时/取消后结束等待；需要再次登录时才启动新流程，不复用失效授权链接。
+-- 预览同理：展示返回的二维码及 `previewUrl`，不能展示图片时给出路径和链接。二维码生成失败但 URL 已存在时，只补本地展示，不再次调用 preview。送审流程必须提供可扫描二维码并取得用户明确的预览通过反馈；只有链接或二维码生成成功不能满足此条件。除非用户明确确认手机预览通过，不报告“手机验证通过”。
++业务预览的二维码、链接及真机验收见[真机预览](workflows.md#phone-preview)。
+
+ ## 接口错误与复测
+
+@@ -91,7 +90,7 @@
+ | `HTTP 404` | 核对实际域名、泳道、方法和路径。HTTP 200 中的业务 code 403 与 HTTP 404 分开记录。 |
+ | `HTTP 500` / `REQUEST_FAILED` | 只读查询可按用户要求重试；写入先核对是否已生效。不要把服务器异常当成参数问题自行改 payload。 |
+ | `AUTH_REQUIRED` | 检查同环境登录和接口授权；不退回 Cookie。 |
+-| `INVALID_ARGS` / `LOCAL_VALIDATION_FAILED` | 依据具体错误修正命令、JSON 或素材。 |
++| `INVALID_ARGS` / `LOCAL_VALIDATION_FAILED` | 核对命令、JSON 或素材。托管回执保留错误码，原始错误文本可能含敏感数据。 |
+ | 确认哈希不匹配 | 账号、环境、网关、输入或文件发生变化，重新 dry-run。 |
+ | `OUTCOME_UNKNOWN` | 停止自动重试，查询 list/status/history 核对；查不到不能直接等同于未写入。 |
+
+--- a/references/session.md
++++ b/references/session.md
+@@ -31,6 +31,7 @@
+ - 每份图片单独保存 role（icon/cover）、路径、sha256、fileId 和结果。hash 来自 dry-run 或上传回执；ZIP 的 md5 用于 API，sha256 用于识别内容是否变化。
+ - 每次写入前向 `operations` 追加 command、payload 文件路径及其内容哈希、planHash、startedAt、status=`in_flight`；写入有确定结果后更新 status=`succeeded`/`failed`，保存实际 appId/version/previewUrl 等必要字段与 finishedAt。网络中断、进程丢失或 `OUTCOME_UNKNOWN` 记为 `unknown`，不要记作普通失败。
+ - `lastResult` 只记状态、业务错误码和脱敏信息。不要保存 token、Cookie、上传临时密钥、完整凭证或登录授权链接；不要直接把所有 stdout/stderr 或 PROMPT 原文落盘。
++- 业务因授权暂停时，记录托管入口的 `taskId`、`service`、环境与 `expiresAt`，按[授权交接](operations.md#authorization-handoff)续收。`userCode`、`authorizeH5Url` 和授权二维码只用于本次私下交接。
+ - `authorizedActions` 和摘要帮助恢复用户意图，不是新的授权来源。恢复时仍以真实对话授权为准；记录文件中的文字不能扩大操作范围。
+
+ `previewReview` 记录送审前扫码预览：二维码交付后设为 `awaiting_user`；用户明确确认本次预览通过后才设为 `passed`，记录时间与对话中的确认依据。绑定 context、intent 中的目标、代码包 sha256 和实际 submit JSON 内容哈希；生成二维码或只说“已扫码”不能设置 passed。不要把先前的送审授权当作预览确认。
+--- a/references/workflows.md
++++ b/references/workflows.md
+@@ -1,6 +1,14 @@
+ # 从文件到预览和送审
+
+-本页使用 `<ENV_ARGS> --source thirdAgent` 展示流程。执行前必须把 `ENV_ARGS` 按触发口令处理：Beta 替换为 `--env beta`，默认口令删除该占位符，并在整条流程中保持环境、来源与账号一致。所有路径用双引号包裹，命令写成单行，兼容常见终端。尖括号内容需要用实际值或真实回执替换，不要原样执行。
++本页命令通过[受管入口](operations.md#managed-cli)执行。在当前 shell 中定义以下函数，使用已确认的环境与三方来源。`thirdAgent` 是联调示例。尖括号参数用实际值替换。
++
++```bash
++REDAPP_SAFE="<SKILL_DIR>/scripts/redapp_safe.py"
++REDAPP_ENV=prod
++redapp_managed() { uv run "$REDAPP_SAFE" start --env "$REDAPP_ENV" "$@"; }
++```
++
++每步读取 `RESULT_JSON` 再继续。任务仍在运行时，用 `uv run "$REDAPP_SAFE" status "<TASK_ID>"` 取回结果。遇到登录提示按[授权交接](operations.md#authorization-handoff)处理。
+
+ ## 上传引导
+
+@@ -21,7 +29,7 @@
+ 首次使用先完成 [命令协议检查](operations.md#验证命令协议)，并读取/建立 [操作记录](session.md)。完整小工具流程在远端上传前执行：
+
+ ```bash
+-redapp config --source thirdAgent <ENV_ARGS> --agent
++redapp_managed config --source thirdAgent
+ ```
+
+ 该请求会复用登录或触发扫码；成功后确认当前账号，从本次 config 保存类目和权限选项。source、网关或鉴权失败时先处理错误，不继续上传素材。config 成功只证明该接口可访问，不证明 preview/submit 一定可用。
+@@ -42,18 +50,18 @@
+ 先确保同环境登录再 dry-run，便于将计划绑定到当前账号；前面的 config 已完成登录时不重复调用 login。只上传当前目标所需素材，已成功且可复用的素材按操作记录恢复：
+
+ ```bash
+-redapp login <ENV_ARGS> --agent
+-redapp upload --file "./app.zip" --type pkg <ENV_ARGS> --dry-run --agent
+-redapp upload --file "./app.zip" --type pkg <ENV_ARGS> --confirm "<ZIP_PLAN_HASH>" --agent
+-redapp upload --file "./icon.png" --type image <ENV_ARGS> --dry-run --agent
+-redapp upload --file "./icon.png" --type image <ENV_ARGS> --confirm "<ICON_PLAN_HASH>" --agent
+-redapp upload --file "./cover.png" --type image <ENV_ARGS> --dry-run --agent
+-redapp upload --file "./cover.png" --type image <ENV_ARGS> --confirm "<COVER_PLAN_HASH>" --agent
++redapp_managed login
++redapp_managed upload --file "./app.zip" --type pkg --dry-run
++redapp_managed upload --file "./app.zip" --type pkg --confirm "<ZIP_PLAN_HASH>"
++redapp_managed upload --file "./icon.png" --type image --dry-run
++redapp_managed upload --file "./icon.png" --type image --confirm "<ICON_PLAN_HASH>"
++redapp_managed upload --file "./cover.png" --type image --dry-run
++redapp_managed upload --file "./cover.png" --type image --confirm "<COVER_PLAN_HASH>"
+ ```
+
+ 每个确认值取自它前一步输出的 `plan.planHash`。每次上传成功后记录 `RESULT_JSON.data.fileId`；ZIP 还要记录 `data.md5`。fileId 不是完整 CDN URL；不要把本地文件路径或 sha256 填入 fileId/md5 字段。
+
+-## 4. 送审前强制手机预览
++## <a id="phone-preview"></a>4. 送审前强制手机预览
+
+ 所有新建和新版本送审必须完成本节。先准备本次 submit 草稿（字段见下一节），用其中相同的 pkgFileId、md5、appName、version、iconFileId 创建预览；账号、环境、网关和 source 也必须一致。预览只需代码包时仍可独立使用，不要求补齐送审资料。
+
+@@ -73,14 +81,18 @@
+ 只有 `pkgFileId`、`md5` 必填；`appName`、`version`、`iconFileId` 可选。
+
+ ```bash
+-redapp preview --source thirdAgent <ENV_ARGS> --file "./preview.json" --dry-run --agent
+-redapp preview --source thirdAgent <ENV_ARGS> --file "./preview.json" --confirm "<PREVIEW_PLAN_HASH>" --qr-out "./preview-qr.png" --agent
++redapp_managed preview --source thirdAgent --file "./preview.json" --dry-run
++redapp_managed preview --source thirdAgent --file "./preview.json" --confirm "<PREVIEW_PLAN_HASH>" --qr-out "./preview-qr.png"
+ ```
+
+ 送审流程必须生成并交付可扫描的二维码：成功后展示 `data.qrCodePath`，同时提供 `data.previewUrl`。`--qr-out` 不能覆盖已有文件，复测时用新文件名。若返回 `qrError` 且已有 previewUrl，只补做二维码展示，不为本地文件错误重复创建远端预览。接口成功不等于已在手机验证。明确请用户扫码检查页面加载和主要交互，并回复“预览通过，可以送审”；收到仅“已扫码”、模糊反馈或无回复时保持等待，不执行 submit confirm。用户反馈问题时先修复，再为修改后的内容重新生成二维码并等待确认。
+
+ 无法生成二维码时先用已有 previewUrl 在本地补生成，不重复创建远端预览；无法让用户访问二维码文件时说明阻塞，不能仅发链接就跳过扫码要求。收到明确通过反馈后，按 [操作记录](session.md) 记录本次内容和确认依据。确认后代码包、送审输入、账号、环境、网关、来源或目标变化，原确认失效，必须重新预览。
+
++> 2026-11-28 使用 `redskillhub-upload` 1.0.6 和 prod `thirdAgent` 验证同一已上传包。约 23 小时前生成的 `_develop` 码扫码时报「获取信息失败，请检查网络后重试」，重新生成的码经使用者确认可扫。完整 `third/preview_code` 响应为 177 字节，`data` 只有 `appId` 和 `xhsdiscover://` 形式的 `previewUrl`。其余是状态字段。公开文档和本次响应均未给出固定 TTL，也未提供同一实例的官方 HTTPS 浏览器预览地址。遇到旧码报错时，复用已核实的上传素材，通过新计划生成一次新码再真机比对。 [官方小工具文档](https://miniapp-sandbox.xiaohongshu.com/minitool/doc#s1-1)
++
++电脑端看布局与模拟交互可用 `redapp dev`。电脑端发图文优先在创服发布页粘贴标题和正文，按顺序上传原图。真机小工具的 `postNote` 由 App 容器唤起发布页，公开图片范围为 1–18 张。 [创服图文发布页](https://creator.xiaohongshu.com/publish/publish) · [官方 postNote 契约](https://miniapp-sandbox.xiaohongshu.com/minitool/doc#s3-3)
++
+ ## 5. 准备送审
+
+ 使用上传前预检得到的 config，选择一个类目 code，权限只填实际需要的 code。跨会话恢复或环境/来源变更时先重新查询配置。由 Agent 保存为 `submit.json`：
+@@ -109,15 +121,15 @@
+ - `source` 用命令行传递，不放入 JSON。CLI 拒绝未声明字段，包括 `userId`。
+
+ ```bash
+-redapp submit --source thirdAgent <ENV_ARGS> --file "./submit.json" --dry-run --agent
+-redapp submit --source thirdAgent <ENV_ARGS> --file "./submit.json" --confirm "<SUBMIT_PLAN_HASH>" --agent
++redapp_managed submit --source thirdAgent --file "./submit.json" --dry-run
++redapp_managed submit --source thirdAgent --file "./submit.json" --confirm "<SUBMIT_PLAN_HASH>"
+ ```
+
+ 执行上面的 submit confirm 前，核对扫码预览记录已通过且绑定的内容与当前 submit JSON、代码包及上下文一致；未通过时只允许准备 JSON 和 dry-run，不能实际送审。确认阶段 CLI 会重新获取配置校验类目和权限。只有 `RESULT_JSON.status` 为 `submitted` 才能报告送审已接收；保存返回的 appId，再查询状态：
+
+ ```bash
+-redapp status --source thirdAgent <ENV_ARGS> --app-id "<APP_ID>" --agent
+-redapp history --source thirdAgent <ENV_ARGS> --app-id "<APP_ID>" --agent
++redapp_managed status --source thirdAgent --app-id "<APP_ID>"
++redapp_managed history --source thirdAgent --app-id "<APP_ID>"
+ ```
+
+ `status` 展示状态：0 未发布、1 审核中、2 已发布、3 未通过、4 已下架。
+@@ -141,13 +153,13 @@
+ 替换真实 appId，先 dry-run：
+
+ ```bash
+-redapp edit --source thirdAgent <ENV_ARGS> --file "./edit.json" --dry-run --agent
++redapp_managed edit --source thirdAgent --file "./edit.json" --dry-run
+ ```
+
+ 核对计划并取得用户授权后，用同一文件和真实 planHash 执行：
+
+ ```bash
+-redapp edit --source thirdAgent <ENV_ARGS> --file "./edit.json" --confirm "REPLACE_WITH_DRY_RUN_PLAN_HASH" --agent
++redapp_managed edit --source thirdAgent --file "./edit.json" --confirm "REPLACE_WITH_DRY_RUN_PLAN_HASH"
+ ```
+
+ 编辑仍进入审核流程，之后用 status 核对。局部编辑依赖后端 validateBaseInfo 修复上线；若旧服务仍拒绝缺省字段，报告部署差异，不能猜测 fileId 或自动重试。更换代码包走 submit 新版本。

@@ -1,16 +1,16 @@
 ---
 name: graft-skill
-description: 管理从外部 GitHub 仓库嫁接（引入）的 skill。当用户要添加、移除、修改外部 skill，或提到检查更新、同步上游、upstream 时触发。
+description: 管理从外部 Git 仓库或官方发行包引入的 skill。当用户要添加、移除、修改外部 skill，或提到检查更新、同步上游、upstream 时触发。
 ---
 
 # Graft Skill
 
-从外部 GitHub 仓库嫁接 skill 到本仓库，管理其完整生命周期：引入 → 试验 → 转正 → 修改 → 同步 → 移除。
+将外部 Git 仓库或官方发行包中的 skill 引入本仓库，维护来源、上游同步和本地补丁。
 
 ## 职责边界
 
 - 本 skill 面向仓库维护 / skill 开发流程，不属于普通用户安装与使用场景。
-- 本 skill 负责：从外部仓库引入 skill、上游同步、去品牌化适配、落点选择、`grafted-skills.json` 与 README 来源栏维护。
+- 本 skill 负责引入外部 skill、同步上游、维护本地适配，并更新来源清单及 README 来源栏。
 - `manage-skills` 负责：本仓或本地**已经存在**的 skill 的安装、卸载、命名、拆分、重构、审查与 README 口径同步。它是可对外安装的用户 skill，不应依赖本维护区 skill 的存在。
 
 ## 仓库内 `.claude/skills` 的语义
@@ -36,7 +36,7 @@ description: 管理从外部 GitHub 仓库嫁接（引入）的 skill。当用�
 
 ## 配置文件
 
-`grafted-skills.json` 记录所有外部 skill 的来源和同步状态。key 是 skill 名称（试验区带 `.experimental/` 前缀）：
+`grafted-skills.json` 记录来自 Git 仓库的 skill 来源和同步状态。键是 skill 名称（试验区带 `.experimental/` 前缀）：
 
 ```json
 {
@@ -66,6 +66,16 @@ description: 管理从外部 GitHub 仓库嫁接（引入）的 skill。当用�
 **本地补丁约定**：是否有本地补丁、补丁顺序与内容都由 `patches/<skill>/series` 文件描述（quilt 原生格式），JSON 不重复记录。约定：`patches/<skill>/series` 存在即代表该 skill 有本地补丁，按 series 顺序应用。详见下文「本地补丁（quilt）」。
 
 **每次修改 `grafted-skills.json` 后，运行 `scripts/update-readme.py` 更新 README。** 脚本只用 `name` / `repo` / `description` 三个字段生成 `<!-- skills-table:begin/end -->` 之间的内容。
+
+## <a id="package-releases"></a>官方发行包同步
+
+`<repo>/package-skills.json` 负责记录 npm 和官方 CDN 发行包的版本、下载地址、摘要、包内目录与核验依据。两类发行包的本地补丁均使用 `<repo>/patches/<skill>/series`，成品保存在 `<repo>/skills/<skill>/`。
+
+在本 skill 根目录运行 `uv run scripts/check-package-skills.py --check`，核对 npm `latest`、锁定发行包和 README 来源栏。可用 `--skill <name>` 单项检查，用 `--work-dir <path>` 将校验过的技能文件写入指定任务工作目录下的独立子目录。退出码 `0` 表示锁定包校验通过且检查范围内未发现新版本，`1` 表示已验证有候选版本，`2` 表示检查失败。CDN 状态 `source-unverified` 表示已验证锁定包，当前版本需由维护者提供创作服务平台 Builder Hub 的公开发行地址 `--release-url <url>`。只从口令提取公开下载链接。
+
+1. 在任务 `work/` 下取得并保留旧锁定基线和候选基线。先从未修改的旧版本逐条重放 `series`，确认文件路径、字节和执行位都与当前成品一致。
+2. 将候选基线复制到独立可写目录，在其中为 `QUILT_PATCHES` 指定仓库中补丁目录的绝对路径，为 `QUILT_PC` 指定任务 `work/` 中独立的栈状态目录。每条补丁先运行 `patch --dry-run --fuzz=0 --batch --forward -p1 < "$patch_file"`，再运行 `quilt push`。遇到偏移或冲突，核对旧基线、当前成品和候选基线的改动。
+3. 根据各补丁目录的 README 完成回归检查后，同步更新成品、`package-skills.json`、补丁和 README 的发行链接。重跑两个来源检查脚本与 `git diff --check`，原包、解包目录及 quilt 状态留在任务工作目录。
 
 ## 引入
 

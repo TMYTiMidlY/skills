@@ -1,0 +1,26 @@
+{
+  "redapp-cli": {
+    "source_kind": "npm",
+    "package": "redskillhub-upload",
+    "version": "1.0.6",
+    "url": "https://registry.npmjs.org/redskillhub-upload/-/redskillhub-upload-1.0.6.tgz",
+    "sha256": "d68960456c2eec1bc6ab970090b4e04f10a006ec2c4f49c246bf8e4e8dfadf18",
+    "dist_integrity": "sha512-ZTerRYEXgAFWJO0AhURmKCjapKI+NZdfJWkrNeiHvqT2wUrl2Q3eleYsbcDHmi+e4fdK+HfKexqnfdDDqY9eJw==",
+    "archive_subdir": "package/skills/redapp-cli",
+    "checked_at": "2026-12-01",
+    "observed_dist_tags": {
+      "latest": "1.0.6",
+      "beta": "1.0.6-beta.0"
+    },
+    "source_evidence": "npm 官方注册表中 redskillhub-upload 的版本元数据和 dist.integrity；使用包内与本仓同名的 skill 目录。"
+  },
+  "minitool-zip-builder": {
+    "source_kind": "cdn",
+    "version": "1.11.1",
+    "url": "https://fe-static.xhscdn.com/minitool/20261117152455/minitool-zip-builder-1.11.1.skill",
+    "sha256": "b9e7ba8265963ed19301084e3f73d3a26ba21dcec0cea9e4dc127abc2b928ed7",
+    "archive_subdir": "minitool-zip-builder",
+    "checked_at": "2026-12-01",
+    "source_evidence": "官方容器能力清单 https://miniapp-sandbox.xiaohongshu.com/minitool/doc 指向创作服务平台的 Builder Hub；小工具上传页第一步的改写口令提供发行地址。本次核实的是已锁定 CDN 包的字节及包内版本。"
+  }
+}

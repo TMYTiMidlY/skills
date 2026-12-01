@@ -97,6 +97,8 @@
 | [redapp-cli](skills/redapp-cli/SKILL.md) | [redskillhub-upload 1.0.6](https://registry.npmjs.org/redskillhub-upload/-/redskillhub-upload-1.0.6.tgz) | 调试、查询、上传、真机预览或送审小红书小工具，统一托管登录及凭据写回 |
 | [minitool-zip-builder](skills/minitool-zip-builder/SKILL.md) | [小红书官方构建 skill 1.11.1](https://fe-static.xhscdn.com/minitool/20261117152455/minitool-zip-builder-1.11.1.skill) | 按小红书容器规范构建、检查和打包离线 H5 |
 
+发行版本与摘要记录在 [package-skills.json](package-skills.json)。在仓库根目录运行 `uv run .agents/skills/graft-skill/scripts/check-package-skills.py --check`，可核对 npm `latest`、两份锁定包和上表的来源链接。CDN 新版本需从创作服务平台取到公开下载地址后传给 `--release-url`。补丁与验证方法见 [redapp-cli](patches/redapp-cli/README.md) 和 [minitool-zip-builder](patches/minitool-zip-builder/README.md)。
+
 ### 退役归档
 
 `skills/.legacy/` 保存历史资料。`plan`、`wechat-clawbot` 和 `docs-writer` 于 2026-12-01 从 `skills/.curated/` 迁出，原说明可在归档中查阅。
@@ -130,6 +132,7 @@ Vercel `skills` CLI 的全局 `.skill-lock.json` 记录本机安装状态，项�
 | --- | --- |
 | 本仓原创或独立源码仓维护 | 从源码仓链接到共享目录，拉取源码更新 |
 | 本仓保留适配的外部 Git skill | 安装本仓成品，由 `graft-skill` 同步上游并重放已有补丁 |
+| 本仓保留适配的官方发行包 skill | 安装本仓成品，由 `graft-skill` 核对发行包并重放已有补丁 |
 | 官方 CLI 自管 | 用官方 CLI 安装和更新，本仓提供使用指引 |
 
 - **Orca**。在 Linux 上运行 `orca-ide skills install --skill orca-cli --skill orchestration` 安装。升级 Orca 后使用同一组 `--skill` 参数运行 `orca-ide skills update`，并可加 `--dry-run` 查看计划。用 `orca-ide skills list` 查看随 CLI 提供的指南，用 `orca-ide skills get <name>` 读取当前版本的正文。 [Orca 安装与旧软链迁移](skills/.curated/manage-skills/references/installation.md#orca-managed-skills)
