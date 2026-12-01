@@ -1,4 +1,20 @@
 {
+  "orca-cli": {
+    "repo": "stablyai/orca",
+    "path": "skills/orca-cli",
+    "branch": "v1.4.283",
+    "synced_commit": "3842d9b",
+    "synced_date": "2026-11-30T01:50:17Z",
+    "description": "Orca 官方发现入口，加载当前 CLI 版本的工作区、终端与自动化手册"
+  },
+  "orchestration": {
+    "repo": "stablyai/orca",
+    "path": "skills/orchestration",
+    "branch": "v1.4.283",
+    "synced_commit": "3842d9b",
+    "synced_date": "2026-11-30T01:50:17Z",
+    "description": "Orca 官方编排入口，加载当前 CLI 版本的 Run、worker 与消息规则"
+  },
   "slidev": {
     "repo": "slidevjs/slidev",
     "path": "skills/slidev",

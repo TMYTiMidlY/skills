@@ -40,12 +40,12 @@ uv run scripts/github_watch.py --config watch.json --ack '<batch_id>'
 
 ## <a id="orca-watch"></a>Orca 托管的监听器
 
-在专用 Orca PTY 内运行 [orca_watch.py](../scripts/orca_watch.py)，指定观察配置、独立的持久 outbox 和准确的前台邮箱。非 Orca 环境继续直接使用原监听器，由获准的常规后台机制托管。
+优先按 `orca-cli` 的自动化参考检查 `automations` 是否覆盖所需的 GitHub 事件或定时任务。需要自定义轮询时，在专用 Orca 终端运行既有监听器。非 Orca 环境沿用已获准的后台机制。
 
 ```bash
-uv run scripts/orca_watch.py --config "$watch_config" --outbox "$outbox" --to "$foreground"
+uv run scripts/github_watch.py --config "$watch_config" --watch
 ```
 
-原监听器保持 30 秒巡检和限流退避。适配器无变化时静默，有增量时先持久登记批次 ID 和 Orca 请求 ID，向指定前台发送批次编号。落盘邮件回执后才确认 GitHub 批次。重启时沿用 outbox，已确认投递的批次只补 ack。未确认投递遇到运行时或发送身份改变时保留原批次对账。前台从原事件和关联状态核实实际进展，再核销业务任务。用 `--once` 执行一次完整巡检，存在增量时会正常投递。
+监听器在检测到增量时保存一批事件并退出。需要通知前台时，由持有该监听任务的协调者用原生 `orchestration send` 向确切邮箱发送批次编号，登记 `batch_id` 与邮件回执，再用同一监听配置执行上文的 `--ack` 并按需续挂。仅需记录待办或暂时无法送达时，保留待确认批次。重启后沿用游标和既有批次记录，送达已确认的批次只补 ack，送达结果不明时先按原请求和邮箱对账。
 
-停止时结束监听进程并核对其子进程已退出，再关闭所登记的 PTY。每小时需要模型进行复核时可用 Orca `automations`，以 precheck 过滤无变化。手动 `automations run` 会跳过 precheck。保留原 GitHub 游标和 outbox 供恢复。
+停止时核对监听进程及其子进程已退出，再关闭登记的专用终端。需要分钟级或小时级复核时，可按 `orca-cli` 参考配置 `automations` 的计划触发和 precheck。手动 `automations run` 会跳过 precheck。

@@ -32,6 +32,8 @@
 | --- | --- | --- |
 | `qiuzhi-skill-creator` | [秋芝2046](https://space.bilibili.com/385670211) | 交互式引导创建新的 skill |
 | `upstream` | [NightGlow0826](https://github.com/NightGlow0826) | 把本地取证压缩成 handoff 交给网页版 Pro 模型做深度规划 / 架构评审，回来后本地继续执行与验证 |<!-- skills-table:begin -->
+| `orca-cli` | [stablyai/orca](https://github.com/stablyai/orca) | Orca 官方发现入口，加载当前 CLI 版本的工作区、终端与自动化手册 |
+| `orchestration` | [stablyai/orca](https://github.com/stablyai/orca) | Orca 官方编排入口，加载当前 CLI 版本的 Run、worker 与消息规则 |
 | `slidev` | [slidevjs/slidev](https://github.com/slidevjs/slidev) | Slidev 官方 skill |
 | `doc-coauthoring` | [anthropics/skills](https://github.com/anthropics/skills) | 文档协作工作流 |
 | `docx` | [anthropics/skills](https://github.com/anthropics/skills) | Word 文档操作 |
@@ -108,6 +110,8 @@
 
 1. **去品牌化** — 将 `Claude`、`artifacts` 等产品专属概念替换为通用表述（如 `agent`、文件操作）；删除 `claude.ai` 等产品链接。
 2. **统一依赖管理** — `python scripts/...` 改为 `uv run scripts/...`；`pip install X` 改为 `uv run --with X`。
+
+`orca-cli` 和 `orchestration` 是 Orca 官方 CLI 的配套入口，沿用 v1.4.283 发行包的发现文件和上游 MIT 许可证。正文和条件参考由实际使用的 Orca CLI 通过 `skills get` 提供。
 
 ### 嫁接记录与本机安装记录
 

@@ -1,6 +1,6 @@
 # Codex SDK 编排
 
-本篇用于非 Orca 模式及已由 SDK 控制的存量任务。新任务的自动选择与显式切换见 [后端选择与台账](orca-orchestration.md#backend-selection)。已有 SDK worker 按原租约、工作区和 thread ID 恢复，控制权交接前核对原写者和未完成副作用。
+本篇用于非 Orca 环境及已由 SDK 控制的存量任务。新任务按 [后端选择与台账](orca-orchestration.md#backend-selection) 选择控制者。已有 SDK worker 按原租约、工作区和 thread ID 恢复，控制权交接前核对原写者和未完成副作用。
 
 直接发起和管理外部 Codex worker 时，默认通过 SDK / `app-server` 编程驱动。本篇说明配套调度脚本、工作区准备、权限继承、多账号资源控制、容量退避与集成门禁；底层 SDK 方法、JSON-RPC 字段、配置键及版本差异以 `harness` skill 为准。
 
