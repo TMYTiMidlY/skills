@@ -104,11 +104,11 @@ for idx, payload in conn.execute("SELECT idx, step_payload FROM steps WHERE step
 
 > 来源与实测条件：生成阶段执行访问限制的机制说明见官方仓库维护者在 [`antigravity-cli#1532`](https://github.com/google-antigravity/antigravity-cli/issues/1532#issuecomment-6840066967) 的回复；个人账号准入条件见 [Antigravity 官方 FAQ](https://antigravity.google/docs/faq#why-cant-i-sign-in-with-my-personal-google-account)；免费档与付费档的模型及周额度范围见 [Antigravity Plans](https://antigravity.google/docs/plans)、[Google AI Ultra 权益说明](https://support.google.com/googleone/answer/16476748)与 [Google 账号停用帮助](https://support.google.com/accounts/answer/40695)（以上在线文档均于 2026-11 核对）。
 
-## <a id="background-refresh-and-consumer-wrapper-boundary"></a>后台刷新、跨宿主调用与消费级套餐边界
+## <a id="background-refresh-and-consumer-wrapper-boundary"></a>驻留进程与历史调用取证
 
 ### <a id="print-mode-and-rate-limit-audit"></a>非交互调用频次与限流日志的核对口径
 
-在未搭建任何 OAuth 逆向反代的前提下遇到消费级风控时，需要核清本机跨宿主非交互调用（`agy -p`）与多账号回退的实际发生频次。直接对日志目录全文裸搜 `429`，或把“本地规则写有多账号回退链”直接等同于“高频触发了自动轮换”，都会导致严重误判：裸搜 `429` 会大量命中会话 UUID、毫秒级耗时、监控数值与用户提示词正文。
+本案没有搭建 OAuth 逆向反代。调查时按启动入口和服务端响应核对各实例的实际调用频次。日志里的 `429` 也可能来自会话 UUID、毫秒级耗时、监控数值或用户提示词正文。配置中曾写入的路径须与真实执行记录交叉核实。
 
 可靠核查应联合以下四类证据交叉对账：
 
@@ -119,14 +119,9 @@ for idx, payload in conn.execute("SELECT idx, step_payload FROM steps WHERE step
 
 > 本案实测对账结果：在留存的 81 份 `cli-*.log` 启动样本中，交互式 TUI 占 `56/81`（`69.1%`），非交互 `-p` 占 `21/81`，其中多半（14 次）集中在同一午间约 10 分钟的文稿审阅重试与多入口同秒并行诊断窗口；留存记录中确有交互会话触发额度 `429` 及单次 `-p` 超时后切往备用实例的实跑记录，未见由 `-p` 模型 `429` 自动驱动全部备用实例依次轮换的完整证据链。本地取证可坐实跨宿主封装与跨账号尝试曾经发生，Google 服务端触发限制的具体风控判定信号则无法仅凭客户端日志反推。
 
-### <a id="consumer-plan-wrapper-and-rotation-policy"></a>消费级套餐对跨宿主封装与账号轮换的支持边界
+### <a id="consumer-plan-wrapper-and-rotation-policy"></a>调查时的套餐说明
 
-核对官方政策与仓库维护者澄清后，个人消费级计划（Free / Plus / Pro / Ultra）按调用发起方与账号调度方式划分支持范围，即使未逆向提取 OAuth token 也适用同一边界：
-
-- **受支持的单账号自动化用法**：在同一本机账号下，直接在个人脚本或 CI 流程中调用官方 `agy -p` 非交互模式属于受支持场景，消耗与交互式客户端相同的个人计划配额。
-- **不受支持的跨宿主封装与账号轮换**：在第三方编程智能体或外部应用的提示词/工具循环内部封装调用 `agy`（wrapping `agy` inside third-party coding agents or applications），以及在消费级计划下编写脚本自动轮换多个 Google 账号（automating account rotation），均明确不在消费级计划支持范围内——即使全程调用官方 `agy` 二进制、未导出底层 OAuth 凭据亦然。
-
-要在其他编程智能体、自定义编排框架或多路批处理管线中程序化调用 Gemini 模型，应改用 Gemini Developer API（AI Studio API Key）或 Google Cloud Vertex AI 按量计费凭据；个人消费级 `agy` 仅保留给原生 Antigravity 会话或单账号直接脚本，并从本地规则中移除跨宿主封装调用及 `429`/超时自动切备用号逻辑。
+2026-11 调查时，FAQ 允许单账号直接调用官方 CLI 执行个人脚本或 CI，并使用原交互套餐的额度。彼时的 FAQ 对第三方封装和消费级权益自动轮换设有限制，范围包括直接调用官方二进制、未导出 OAuth 凭据的情形。现行接入说明及 Developer API、Vertex AI 等鉴权入口见 `harness` skill 的 Antigravity 参考。
 
 > 政策出处：消费级计划对非交互模式、第三方智能体封装与自动账号轮换的边界见 [Antigravity 官方 FAQ](https://antigravity.google/docs/faq#can-i-use-antigravity-cli-headless-mode-in-third-party-coding-agents-or-automate-account-switching)（2026-11 核对）与 [Antigravity 附加服务条款](https://antigravity.google/terms)（2026-11 核对）；直接脚本调用的配额说明见官方仓库维护者在 [`antigravity-cli#1411`](https://github.com/google-antigravity/antigravity-cli/issues/1411#issuecomment-6681347816) 的答复，第三方智能体提示词/工具循环封装 `agy` 的定性见 [`antigravity-cli#1542`](https://github.com/google-antigravity/antigravity-cli/issues/1542#issuecomment-6941368658)。
 
@@ -190,9 +185,9 @@ done
 
 确认故障属于生成阶段 ToS `403` 后，由账号持有人按以下顺序完成本地清理、单次申诉与低频验收：
 
-1. **清理本机残留进程与跨宿主调用规则（前置条件）**
+1. **清理本机残留进程并核查账号授权**
    - 运行[驻留进程核查命令](#stale-pty-oauth-refresh)，确认 `<affected-instance>` 名下所有跨日未关的 `agy` 终端进程已在保存工作后干净退出，消除每小时后台 OAuth 刷新与失败重试。
-   - 停用本地智能体规则或自动化脚本中的跨宿主 `agy -p` 封装与多账号自动轮换配置，并在 [Google 账号权限管理页](https://myaccount.google.com/permissions)移除未授权的第三方连接。
+   - 在 [Google 账号权限管理页](https://myaccount.google.com/permissions)移除未授权的第三方连接。
 2. **使用受影响 Google 账号手动提交一次申诉表单（浏览器人工操作，需账号持有人授权）**
    - 在已登录 `<affected-account>` 的常规浏览器配置中打开 [`forms.gle/hGzM9MEUv2azZsrb9`](https://forms.gle/hGzM9MEUv2azZsrb9)。
    - **账号核对停点**：若同一浏览器登录了多个 Google 账号，检查表单顶部账号栏显示的当前邮箱必须与 `<affected-account>` 完全一致；若显示为 `<default-account>` 或其他家庭成员邮箱，先点击切换账号再继续，避免将申诉记录到未受限账号名下。

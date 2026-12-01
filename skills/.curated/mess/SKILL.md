@@ -145,7 +145,7 @@ description: 遇到疑难杂症、相似报错或想回顾既有排障经验时�
 
 - **多实例报 HTTP `403` 且终端仍显示 `Google AI Ultra`，文本日志查不到完整 `Error ID`** → 实例私有 `cli-*.log` 只记 `403` 摘要，共享目录无法按时间戳分账号；经 `server_oauth.go` 与 `session.go` 关联会话后只读解析 SQLite `steps.step_payload`（Protobuf `24 → 3 → 6`，裸正则会误吞紧邻 tag `0x38` 拼出 `-18` 假后缀），证实一例为生成阶段的单项产品 ToS 停用、另一例早已完成 OAuth 但在会话创建前被准入层拒为 `not eligible` → [案例](references/antigravity-cli.md#post-auth-403-and-error-id)
   - 关键词：`violation of Terms of Service`、`Your account is not eligible for Antigravity`、`403 PERMISSION_DENIED`、`Error ID`、`steps.step_payload`、`0x38`、`--gemini_dir`、`Google AI Ultra`
-- **未逆向提取 OAuth 仍触发消费级限制，申诉期未发消息却仍有持续账号活动** → 消费级套餐不支持在第三方编程智能体内封装调用 `agy` 或自动轮换账号；全文裸搜 `429` 会误中 UUID 与耗时，须对齐 `Print mode: starting` 与宿主回执核实调用，而跨日驻留的旧交互终端进程会按小时后台刷新 OAuth（或因缓存失效日均产生近两千条 `cache.go` 重试） → [案例](references/antigravity-cli.md#background-refresh-and-consumer-wrapper-boundary)
+- **申诉期未发消息却仍有持续账号活动** → 全文裸搜 `429` 会误中 UUID 与耗时，须对齐 CLI 启动日志和宿主回执核实调用。跨日驻留的旧交互终端进程会按小时后台刷新 OAuth，缓存失效时日均可产生近两千条 `cache.go` 重试。现行接入边界见 `harness` skill 的 Antigravity 参考 → [案例](references/antigravity-cli.md#background-refresh-and-consumer-wrapper-boundary)
   - 关键词：`Print mode: starting`、`account rotation`、`wrapping agy`、`server_oauth.go`、`cache.go`、`后台自动刷新`、`二次违规永久封禁`
 - **家庭组单日配额骤降后遇 ToS `403`，申诉表单无 `Error ID` 栏且提交后无邮件，论坛贴 ID 与找 Google One 客服均无果** → Antigravity 配额由家庭组共享，但同组恢复结果可分化，退组既不清个人 ToS 标记又丢权益并触发 12 个月换组冷却；官方确认式表单后台自动/批量处理且获批后静默恢复，论坛公开贴 ID 不进复核队列，Google One 客服亦无 ToS 权限 → [案例](references/antigravity-cli.md#family-quota-and-appeal-workflow)
   - 关键词：`forms.gle/hGzM9MEUv2azZsrb9`、`Yes, I understand`、`FB_PUBLIC_LOAD_DATA_`、`静默恢复`、`家庭组共享配额`、`12 个月换组限制`、`Google One 无 ToS 权限`
