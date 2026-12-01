@@ -31,13 +31,56 @@
 
 ## <a id="skills-discovery"></a>Skills 目录与安装
 
-源文件按实际仓库位置选择，链接整个 skill 目录，保留其相对引用：
+### <a id="skill-ownership"></a>维护归属
 
-| 来源 | 源路径 |
-| --- | --- |
-| 原创 | `<repo>/skills/.curated/<name>` |
-| 嫁接且已审核 | `<repo>/skills/<name>` |
-| 实验性、未审核 | `<repo>/skills/.experimental/<name>` |
+| 类型 | 维护与更新 | 安装来源 |
+| --- | --- | --- |
+| 原创或独立源码仓维护的 skill | 在源码仓修改和拉取更新 | 链接整个源目录，例如本仓的 `<repo>/skills/.curated/<name>` |
+| 保留本地适配的外部 Git skill | 维护者通过 `graft-skill` 同步上游，按 `patches/<name>/series` 重放已有补丁 | 链接本仓成品 `<repo>/skills/<name>`，试验版位于 `<repo>/skills/.experimental/<name>` |
+| 随 CLI 版本提供的入口或官方套件 | 由对应 CLI 安装和更新，例如 Orca 的 `orca-cli`、`orchestration` 和飞书的 `lark-suite` | 直接使用 CLI 安装的入口，公开主仓记录安装方法 |
+
+仓库维护的 skill 链接整个目录，保留其相对引用。已有同名安装时，先按[安装范围与差异处理](#installation-plan)确认当前归属。
+
+### <a id="cli-managed-skills"></a>官方 CLI 安装与更新
+
+#### <a id="orca-managed-skills"></a>Orca
+
+Linux 在 Orca 会话外使用 `orca-ide`。在 Orca 会话内优先用会话提供的 `ORCA_CLI_COMMAND`，其他平台使用安装时提供的 Orca CLI。先列出当前版本附带的指南和安装预演，核对目标目录与兼容链接，再运行安装。下面以 Linux 全局安装为例。
+
+```bash
+orca-ide skills list
+orca-ide skills install --skill orca-cli --skill orchestration --dry-run
+orca-ide skills install --skill orca-cli --skill orchestration
+orca-ide skills get orca-cli
+orca-ide skills get orchestration
+```
+
+Orca 将发现入口写入共享 skills 目录，并为检测到的宿主补齐所需链接。更新 Orca 后，可用桌面端 **Update skills** 或以下命令同步已安装入口。`skills get` 从当前 CLI 读取版本匹配的正文。 [Orca 安装与更新](https://github.com/stablyai/orca/blob/v1.4.283/docs/site/content/docs/cli/skills.mdx#L53-L81) · [指南命令](https://github.com/stablyai/orca/blob/v1.4.283/docs/site/content/docs/cli/reference.mdx#L422-L437)
+
+```bash
+orca-ide skills update --skill orca-cli --skill orchestration --dry-run
+orca-ide skills update --skill orca-cli --skill orchestration
+```
+
+> 从本仓旧版迁移时，先记录共享入口及兼容链接的实际目标。按适用的删除规则移出已确认指向本仓的旧共享软链，再重新预演并安装。已有指向共享入口的兼容链接可继续使用。预演发现独立副本或改过的内容时，按[差异处理](#installation-plan)核对来源。
+
+#### <a id="lark-managed-skills"></a>飞书 / Lark
+
+已有 npm 全局安装时，在原 npm 前缀升级 `@larksuite/cli`，避免 PATH 中出现两份 CLI。首次使用 npm 时，第一条命令也可用于安装。其他安装方式按对应发行说明升级。然后切换到 `suite` 布局，并检查同步状态。
+
+```bash
+npm install -g @larksuite/cli@latest
+lark-cli update --skills-layout suite
+lark-cli update --check --json
+```
+
+`suite` 将业务域放在 `lark-suite` 内部，宿主只需发现和链接这一项。`1.0.100` 的官方套件只有一个 `SKILL.md`，业务域使用 `GUIDE.md`，可避免递归发现重复入口。按业务域命名的指南更新时，宿主链接仍指向 `lark-suite`。迁移旧平铺布局后，核对宿主目录是否残留指向旧 `lark-*` 子技能的兼容链接，按[卸载与失效链接](#uninstall-repair)处理核实过的旧入口。后续使用 `lark-cli update` 同步，CLI 会沿用已登记的布局。 [官方发布](https://github.com/larksuite/cli/releases/tag/v1.0.100) · [布局选择和同步](https://github.com/larksuite/cli/blob/v1.0.100/internal/skillscheck/layout.go#L25-L81) · [递归发现修复](https://github.com/larksuite/cli/pull/2634)
+
+飞书还提供开源的 `larksuite/lark-openapi-mcp`。MCP 客户端可接入这个服务调用飞书开放平台的 API 工具，并通过 `-t` 选择单项工具或 preset 工具集。需要现成的业务工作流、命令和脚本指南时，可使用 `lark-cli` 与 `lark-suite`。两种接入的能力粒度和覆盖范围各有侧重。 [飞书 OpenAPI MCP](https://github.com/larksuite/lark-openapi-mcp/blob/21920354ec6e3966b52e89152620c5085e496b55/README_ZH.md#L13-L17) · [工具集配置](https://github.com/larksuite/lark-openapi-mcp/blob/21920354ec6e3966b52e89152620c5085e496b55/README_ZH.md#L150-L177)
+
+### <a id="well-known-skills"></a>Well-known 归档分发
+
+发行方可以在 HTTPS 站点的 `/.well-known/agent-skills/index.json` 提供索引，供支持该机制的安装器查找并下载归档或文件。Vercel `skills` CLI 的全局 `.skill-lock.json` 可记录来源与内容摘要等安装状态。飞书 CLI 从官方索引获取套件，并用自己的布局状态管理后续同步。Git 源码软链则始终读取本地检出目录，内容随该检出的更新生效。 [Well-known 索引与归档](https://github.com/vercel-labs/skills/blob/cc5fb50a1b3235bc30c330fa03471d5b2c69363b/src/providers/wellknown.ts#L15-L69) · [全局安装锁](https://github.com/vercel-labs/skills/blob/cc5fb50a1b3235bc30c330fa03471d5b2c69363b/src/skill-lock.ts#L15-L74) · [飞书官方套件索引](https://open.feishu.cn/lark-cli/skills/isolated/.well-known/agent-skills/index.json)
 
 ### <a id="multiple-skill-sources"></a>多技能源汇聚与私有仓库记录边界
 
@@ -172,7 +215,7 @@ trigger: always_on
 
 将 `~/.agents/` 初始化为本机 Git 仓库，用于追踪本机配置变更（不要求推送远端；如需异地备份只使用私有仓库，不把含本机信息的目录推往公开仓库）：
 
-- **追踪范围**：纳入 `AGENTS.local.md`、拆分出的本机补充文档等实体文件，同时追踪 `AGENTS.md`、`skills/*` 等软链接本身。Git 以文件模式 `120000` 仅保存软链接目标路径，不会将目标仓库或外部文件内容纳入 `~/.agents/` 仓库。
+- **追踪范围**。纳入 `AGENTS.local.md`、拆分出的本机补充文档等实体文件，同时追踪 `AGENTS.md` 和指向源码的 `skills/*` 软链接。Git 以文件模式 `120000` 保存软链接目标路径。对于[官方 CLI 自管的 skill](#cli-managed-skills)，记录安装方式和入口名，实体版本由 CLI 管理。
 - **核对 `.gitignore`**：每次安装或维护时检查 `~/.agents/.gitignore`，避免用宽泛白名单（如 `/*`）把 `AGENTS.md`、`AGENTS.local.md`、`skills/` 等需要追踪的实体或软链接挡在仓库之外。需要 `.gitignore` 时，仅使用轻量黑名单排除包管理器锁文件（如 `.skill-lock.json`）、缓存或临时文件。
 
 ### <a id="local-native-injection"></a>各 Harness 原生自动注入

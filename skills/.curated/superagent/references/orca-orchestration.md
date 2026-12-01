@@ -1,6 +1,6 @@
 # Orca 编排
 
-用 `orchestration` skill 管理 Orca Run、worker、消息和门禁。用 `orca-cli` skill 管理工作区、终端和自动化。按官方入口选定 Orca CLI 后，用 `skills get orchestration` 和 `skills get orca-cli` 读取该版本的指南，按需加载它们指定的参考。
+用 `orchestration` skill 管理 Orca Run、worker、消息和门禁。用 `orca-cli` skill 管理工作区、终端和自动化。两项均由 Orca CLI 安装和更新。选定会话使用的 Orca CLI 后，用 `skills get orchestration` 和 `skills get orca-cli` 读取该版本的指南，按需加载它们指定的参考。 [Orca 技能安装与更新](https://github.com/stablyai/orca/blob/v1.4.283/docs/site/content/docs/cli/skills.mdx#L53-L81)
 
 ## <a id="backend-selection"></a>后端选择与台账
 

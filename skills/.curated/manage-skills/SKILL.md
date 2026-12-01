@@ -14,7 +14,7 @@ description: 创建、安装、维护、重构、审查或合并本地 skill，�
 1. 沿用用户已说明的 skills、用户级或项目级范围，以及实际仓库位置；只询问影响执行的关键缺口。
 2. 每次重新[探测已有 harness 与配置根](references/installation.md#environment-discovery)。未发现工具配置目录时跳过其兼容入口；用户明确要求初始化该工具时再创建。
 3. 核对现有链接、独立安装和主指令内容，按[差异处理规则](references/installation.md#installation-plan)决定新增、保持、修复或确认冲突；保留用户已有内容。
-4. 将选定 skill（含公开主仓及用户有权限访问的[多技能源](references/installation.md#multiple-skill-sources)）链入相应共享目录。分别核对工具对共享 skills 和共享主指令的支持，只为已发现且在授权范围内的工具补齐需要的兼容入口。
+4. 按[维护归属](references/installation.md#skill-ownership)选择安装方式。由官方 CLI 管理的 skill（如 Orca 的 `orca-cli`、`orchestration` 和飞书的 `lark-suite`）走[官方 CLI 安装与更新](references/installation.md#cli-managed-skills)。仓库维护的 skill 从[选定的技能源](references/installation.md#multiple-skill-sources)链入共享目录。分别核对共享 skills 和主指令的发现方式，只为授权范围内的工具补齐所需入口。
 5. 按[验收与报告](references/installation.md#validation)核对实际落点与可读性，并分别报告入口配置和真实加载结果。再次运行时只处理新发现的缺项与变化。
 
 ### <a id="instruction-installation"></a>通用指令与本机补充

@@ -29,8 +29,6 @@
 | --- | --- | --- |
 | `qiuzhi-skill-creator` | [秋芝2046](https://space.bilibili.com/385670211) | 交互式引导创建新的 skill |
 | `upstream` | [NightGlow0826](https://github.com/NightGlow0826) | 把本地取证压缩成 handoff 交给网页版 Pro 模型做深度规划 / 架构评审，回来后本地继续执行与验证 |<!-- skills-table:begin -->
-| `orca-cli` | [stablyai/orca](https://github.com/stablyai/orca) | Orca 官方发现入口，加载当前 CLI 版本的工作区、终端与自动化手册 |
-| `orchestration` | [stablyai/orca](https://github.com/stablyai/orca) | Orca 官方编排入口，加载当前 CLI 版本的 Run、worker 与消息规则 |
 | `slidev` | [slidevjs/slidev](https://github.com/slidevjs/slidev) | Slidev 官方 skill |
 | `doc-coauthoring` | [anthropics/skills](https://github.com/anthropics/skills) | 文档协作工作流 |
 | `docx` | [anthropics/skills](https://github.com/anthropics/skills) | Word 文档操作 |
@@ -114,19 +112,28 @@
 1. **去品牌化** — 将 `Claude`、`artifacts` 等产品专属概念替换为通用表述（如 `agent`、文件操作）；删除 `claude.ai` 等产品链接。
 2. **统一依赖管理** — `python scripts/...` 改为 `uv run scripts/...`；`pip install X` 改为 `uv run --with X`。
 
-`orca-cli` 和 `orchestration` 是 Orca 官方 CLI 的配套入口，沿用 v1.4.283 发行包的发现文件和上游 MIT 许可证。正文和条件参考由实际使用的 Orca CLI 通过 `skills get` 提供。
-
 ### 嫁接记录与本机安装记录
 
 `grafted-skills.json` 记录的是外部 skill 的**上游来源**，用于回看、同步或对比上游版本。其中 `path` 是 skill 在上游仓库中的路径，不表示它在本仓库里的落点；本仓实际位置以 README 表格和 `skills/` 目录为准。
 
 来源尚未确认时，宁可暂时留空，也不要猜测填值。
 
-`skills-lock.json` 是本机安装状态，由 `skills` CLI 这类安装工具维护，记录当前机器安装过哪些 skill。它和 `grafted-skills.json` 不是同一类文件：前者管本机安装，后者管本仓嫁接来源。
+Vercel `skills` CLI 的全局 `.skill-lock.json` 记录本机安装状态，项目级 `skills-lock.json` 记录项目安装状态。发行方可通过 HTTPS 下的 `/.well-known/agent-skills/index.json` 分发归档或文件，由安装器下载和更新。源码仓软链直接读取本地 Git 检出。 [Well-known 分发与安装记录](skills/.curated/manage-skills/references/installation.md#well-known-skills)
 
 ## 安装
 
 推荐调用 [manage-skills](skills/.curated/manage-skills/SKILL.md) 完成安装和后续维护。它负责探测本机已有工具，按你选定的范围安装 skills、配置通用指令入口，并核对现有内容与链接。
+
+### Skill 维护归属
+
+| 类型 | 安装与更新方式 |
+| --- | --- |
+| 本仓原创或独立源码仓维护 | 从源码仓链接到共享目录，拉取源码更新 |
+| 本仓保留适配的外部 Git skill | 安装本仓成品，由 `graft-skill` 同步上游并重放已有补丁 |
+| 官方 CLI 自管 | 用官方 CLI 安装和更新，本仓提供使用指引 |
+
+- **Orca**。在 Linux 上运行 `orca-ide skills install --skill orca-cli --skill orchestration` 安装。升级 Orca 后使用同一组 `--skill` 参数运行 `orca-ide skills update`，并可加 `--dry-run` 查看计划。用 `orca-ide skills list` 查看随 CLI 提供的指南，用 `orca-ide skills get <name>` 读取当前版本的正文。 [Orca 安装与旧软链迁移](skills/.curated/manage-skills/references/installation.md#orca-managed-skills)
+- **飞书 / Lark**。npm 安装用 `npm install -g @larksuite/cli@latest`，然后运行 `lark-cli update --skills-layout suite`。宿主只需接入 `lark-suite`，业务域指南的改名无需调整宿主链接。后续用 `lark-cli update` 同步。飞书另有官方开源 OpenAPI MCP 服务，适合直接调用 API 工具，并支持 preset 工具集。CLI 与 skills 提供业务工作流、命令和脚本指南。 [飞书套件与 OpenAPI MCP](skills/.curated/manage-skills/references/installation.md#lark-managed-skills)
 
 ### 首次使用 manage-skills
 
