@@ -1,6 +1,6 @@
 # Orca 运行时、无头部署与远程接入
 
-Orca 是 `stablyai/orca` 提供的 Agent 工作区，可在同一服务上运行终端、结构化 Chat 和 Bot，并用桌面客户端、浏览器或 Orca Mobile 接入。Agent、项目与凭据实际在执行宿主上。Debian 或 Ubuntu 无头主机需要同时提供浏览器和手机接入时，用官方桌面 `.deb` 安装，再以 `orca-ide serve` 启动服务。
+Orca 是 `stablyai/orca` 提供的 Agent 工作区。执行宿主可运行终端会话（Terminal PTY）、结构化 Chat（Native Chat）和 Bot，并持有项目与 Agent 凭据；桌面客户端、浏览器和 Orca Mobile 均可作为接入端。Debian 或 Ubuntu 无头主机需要同时提供浏览器和手机接入时，用官方桌面 `.deb` 安装，再以 `orca-ide serve` 启动服务。
 
 ## <a id="common-commands"></a>常用命令速查
 
@@ -63,9 +63,59 @@ systemctl --user status orca-serve.service
 ### <a id="headless-restart"></a>无头 Orca 服务重启
 
 - **终端窗格及 CLI Agent。** 已由独立 `orca-daemon-*.scope` 托管的 PTY 在正常服务重启时可继续运行：`KillMode=process` 只向 supervisor 发送停止信号，由其停止 `orcad`，`orcad` 通过 `disconnectOnly()` 仅断开与 PTY daemon 的连接，待同一数据根的新后端启动后再重新接回存活的 PTY。但在退化模式下，由 `orcad` 进程内 provider 托管的 PTY 会随 `orcad` 一同退出。 [独立 scope](https://github.com/stablyai/orca/blob/v1.4.283/src/main/daemon/process-scopes/daemon-cgroup-scope.ts#L10-L24) · [终端 daemon 启停](https://github.com/stablyai/orca/blob/v1.4.283/src/main/orcad/daemon/orcad-daemon-supervision.ts#L22-L68) · [只断开 daemon](https://github.com/stablyai/orca/blob/v1.4.283/src/main/daemon/providers/lifecycle/daemon-provider-state.ts#L121-L132) · [启动恢复顺序](https://github.com/stablyai/orca/blob/v1.4.283/src/main/backend/core-runtime-activation.ts#L215-L265)
-- **结构化 Agent Chat 与客户端。** Linux 和 macOS 桌面使用的 provider relay 可把受支持的 Chat 子进程交给 daemon，但其安装条件包含 `!state.isServeMode`，无头 `orcad` 未启用这条路径，因此重启会中止在途的结构化 Chat 回合（含 Bot 和结构化 Worker），并关闭该后端的 WebSocket 连接。客户端可重连，已落盘的聊天历史与 `orchestration.db` 会保留，符合续做条件的回合可在重启后继续。 [relay 安装条件](https://github.com/stablyai/orca/blob/v1.4.283/src/main/startup/pty-startup/main-process-pty-startup.ts#L219-L253) · [回合关闭与交接](https://github.com/stablyai/orca/blob/v1.4.283/src/main/native-chat/agent-session-wire/termination/structured-agent-session-host-lifetime.ts#L246-L307) · [恢复 Chat](https://github.com/stablyai/orca/blob/v1.4.283/src/main/runtime/agent-session/lifecycle/structured-agent-session-launch-continuation.ts#L108-L185) · [编排数据库](https://github.com/stablyai/orca/blob/v1.4.283/src/main/runtime/orchestration/db/orchestration-db-file.ts#L1-L6) · [WebSocket 关闭](https://github.com/stablyai/orca/blob/v1.4.283/src/main/runtime/rpc/transports/websocket/node-websocket-lifecycle.ts#L115-L143)
+- **结构化 Chat 与客户端。** Linux 和 macOS 桌面可通过 provider relay 把受支持的 Chat 子进程交给 daemon，但该路径要求 `!state.isServeMode`，因此纯 Node `orcad` 和无主窗口 Electron serve 均无这种 relay 保活。服务重启会关闭后端的 WebSocket 连接，并可能中止在途的结构化 Chat 回合（含 Bot 和结构化 Worker）；客户端可重连，已落盘的聊天历史与 `orchestration.db` 会保留，符合续做条件的回合可在重启后继续。 [relay 安装条件](https://github.com/stablyai/orca/blob/v1.4.283/src/main/startup/pty-startup/main-process-pty-startup.ts#L219-L253) · [回合关闭与交接](https://github.com/stablyai/orca/blob/v1.4.283/src/main/native-chat/agent-session-wire/termination/structured-agent-session-host-lifetime.ts#L246-L307) · [恢复 Chat](https://github.com/stablyai/orca/blob/v1.4.283/src/main/runtime/agent-session/lifecycle/structured-agent-session-launch-continuation.ts#L108-L185) · [编排数据库](https://github.com/stablyai/orca/blob/v1.4.283/src/main/runtime/orchestration/db/orchestration-db-file.ts#L1-L6) · [WebSocket 关闭](https://github.com/stablyai/orca/blob/v1.4.283/src/main/runtime/rpc/transports/websocket/node-websocket-lifecycle.ts#L115-L143)
 
 维护时应先暂停新派工，等在途编排任务和结构化回合收尾，再从 Orca 之外的独立 SSH 会话或本机 shell 执行 `systemctl --user restart orca-serve.service`，确保操作和故障恢复通道在 Orca 断线期间仍可用。服务就绪后核对终端、客户端重连和 Worker 回执；对断线时状态未知的操作，先按原 Dispatch 核实结果，再决定是否重试。
+
+### <a id="launch-modes"></a>Orca 启动方式对照
+
+Linux 桌面包的 `orca-ide serve` 优先选用纯 Node `orcad`，但在部分场景下（例如检测到该实例保存了 SSH target 时）会回退到 Electron；Linux server-only 包自带 Node，固定运行 `orcad`。下表中，“SSH target 控制端”指由该实例管理已保存的 SSH 目标，“结构化 Chat relay 保活”指由终端 daemon 托管 Agent 子进程的 provider relay。
+
+| 启动方式 | Web 客户端静态资源 | Orca Mobile | `PluginService` | SSH target 控制端 | 结构化 Chat relay 保活 |
+| --- | --- | --- | --- | --- | --- |
+| Orca Desktop | 随桌面包提供 | 支持配对 | 有 | 支持 | Linux / macOS 桌面在 daemon 可用时支持适配的 Agent |
+| 桌面包的 `orca-ide serve`（默认选 `orcad` 时） | CLI 从桌面包传入 | 支持配对 | 无 | 无 | 无 |
+| 桌面包的 `ORCA_SERVE_RUNTIME=electron orca-ide serve`（无主窗口，Linux 需 X11 / Xvfb） | 从桌面包加载 | 支持配对 | 有 | 支持 | 无 |
+| Linux server-only `.tar.gz` | 无普通 Web 客户端，含 `mobile-web` | 支持配对 | 无 | 无 | 无 |
+
+> [serve 运行时选择](https://github.com/stablyai/orca/blob/v1.4.283/src/main/orcad/serve-startup/orcad-local-serve-selection.ts#L59-L81) · [server-only 启动器](https://github.com/stablyai/orca/blob/v1.4.283/config/scripts/orcad-distribution/server-artifact/pack-orcad-server-artifact.mjs#L125-L160) · [server-only 的 Web 与移动资源](https://github.com/stablyai/orca/blob/v1.4.283/docs/site/content/docs/remote-servers.mdx#L200-L218)、[移动资源打包](https://github.com/stablyai/orca/blob/v1.4.283/config/scripts/orcad-distribution/server-artifact/pack-orcad-server-artifact.mjs#L78-L92) · [Node Web 资源参数](https://github.com/stablyai/orca/blob/v1.4.283/src/cli/runtime/launch.ts#L195-L216) · [Electron Web 资源参数](https://github.com/stablyai/orca/blob/v1.4.283/src/main/startup/runtime-startup/main-process-runtime-launch.ts#L59-L91) · [Mobile 配对](https://github.com/stablyai/orca/blob/v1.4.283/docs/site/content/docs/remote-servers.mdx#L259-L284) · [桌面 SSH 注册](https://github.com/stablyai/orca/blob/v1.4.283/src/main/window/attach-main-window-services.ts#L151-L156) · [Electron serve SSH 注册](https://github.com/stablyai/orca/blob/v1.4.283/src/main/startup/runtime-startup/launch-serve-mode.ts#L81-L92) · [结构化 Chat relay 安装条件](https://github.com/stablyai/orca/blob/v1.4.283/src/main/startup/pty-startup/main-process-pty-startup.ts#L236-L253)。
+
+## <a id="plugins-and-mcp"></a>插件运行时、热生效与 MCP 注入
+
+### <a id="plugin-runtime"></a>后台插件与 CLI
+
+纯 Node `orcad` 未挂载 `PluginService`，也不作为 SSH target 控制端。针对该后端执行 `orca plugin list` 或 `orca plugin enable` 会返回 `Plugin service is not available on this runtime`，而 `orca plugin install` 对应的安装 RPC 会返回 `Plugin installs are not available on this runtime`。
+
+> [Node 入口](https://github.com/stablyai/orca/blob/v1.4.283/src/main/orcad/host-runtime/orcad-entry.ts#L11-L27) · [Node 后端与 RPC](https://github.com/stablyai/orca/blob/v1.4.283/src/main/backend/core-runtime-activation.ts#L232-L265) · [插件服务检查](https://github.com/stablyai/orca/blob/v1.4.283/src/main/runtime/rpc/methods/plugins/plugins.ts#L38-L46)、[列表](https://github.com/stablyai/orca/blob/v1.4.283/src/main/runtime/rpc/methods/plugins/plugins.ts#L67-L91)、[启用](https://github.com/stablyai/orca/blob/v1.4.283/src/main/runtime/rpc/methods/plugins/plugins.ts#L129-L149) · [安装服务检查](https://github.com/stablyai/orca/blob/v1.4.283/src/main/runtime/rpc/methods/plugins/plugin-install-methods.ts#L47-L56)、[安装入口](https://github.com/stablyai/orca/blob/v1.4.283/src/main/runtime/rpc/methods/plugins/plugin-install-methods.ts#L83-L96)。
+
+需要无主窗口运行后台插件时，可从桌面包以 `ORCA_SERVE_RUNTIME=electron orca-ide serve` 启动：Electron 会初始化插件服务并注册 RPC，而 `serve` 分支会跳过主窗口。Linux 下需要可用的 X11；若服务继承了无效的 `DISPLAY`，启动前应将其清除，让 Orca 查找或自动启动 Xvfb。切换后端涉及[服务重启](#headless-restart)。
+
+> [显式选择 Electron](https://github.com/stablyai/orca/blob/v1.4.283/src/cli/runtime/launch.ts#L179-L188) · [插件服务初始化](https://github.com/stablyai/orca/blob/v1.4.283/src/main/core-desktop/desktop-core-composition.ts#L254-L265) · [绑定插件 RPC](https://github.com/stablyai/orca/blob/v1.4.283/src/main/startup/plugin-startup/main-process-plugins.ts#L217-L231) · [无主窗口启动分支](https://github.com/stablyai/orca/blob/v1.4.283/src/main/startup/runtime-startup/main-process-runtime-launch.ts#L240-L250) · [Linux 显示探测与 Xvfb](https://github.com/stablyai/orca/blob/v1.4.283/src/main/startup/linux-display/ensure-virtual-display.ts#L160-L246)、[显示不可用时退出](https://github.com/stablyai/orca/blob/v1.4.283/src/main/startup/main-process-preflight.ts#L321-L329)。
+
+插件安装、启用、更新、禁用、卸载以及 `orca plugin dev watch` 的代码刷新均可热生效，无需重启 Orca 或暂停在途的终端会话、结构化 Chat 或 Run。受影响插件的 worker 可按需启动、停止或换版，正在该 worker 内执行的请求可能中断。权限发生变化时，仍须核对新版本的授权。
+
+> [启停与授权](https://github.com/stablyai/orca/blob/v1.4.283/src/main/plugins/activation/plugin-enablement.ts#L79-L114) · [更新批准](https://github.com/stablyai/orca/blob/v1.4.283/src/main/plugins/catalog/plugin-update-approval.ts#L101-L131) · [刷新插件与 worker](https://github.com/stablyai/orca/blob/v1.4.283/src/main/plugins/plugin-service.ts#L143-L210)、[worker 换版](https://github.com/stablyai/orca/blob/v1.4.283/src/main/plugins/workers/plugin-worker-controller.ts#L138-L166) · [卸载刷新](https://github.com/stablyai/orca/blob/v1.4.283/src/main/plugins/installation/plugin-uninstall.ts#L30-L61) · [开发目录监听](https://github.com/stablyai/orca/blob/v1.4.283/src/main/plugins/development/plugin-service-housekeeping.ts#L35-L49)、[`dev watch` 命令](https://github.com/stablyai/orca/blob/v1.4.283/src/cli/specs/plugin.ts#L161-L189)。
+
+发布版 CLI 没有 `orca plugin invoke`，插件也无法注册顶层 `orca <新命令>` 或给 `orca agent read` 增加旗标。正式插件命令通过 RPC `plugins.invokeCommand` 调用，该接口需经认证并要求 `host-admin` 权限；开发态下的 `orca plugin dev request` 则面向已获准的开发插件，用于调用其通过 `orca.panels.handle` 注册的请求处理函数。
+
+> [内置命令与旗标验证](https://github.com/stablyai/orca/blob/v1.4.283/src/cli/index.ts#L84-L118)、[插件 CLI 路由](https://github.com/stablyai/orca/blob/v1.4.283/src/cli/plugins/plugin-handler-groups.ts#L3-L65)、[`agent read` 旗标](https://github.com/stablyai/orca/blob/v1.4.283/src/cli/specs/agent-conversations.ts#L32-L42) · [正式插件命令 RPC](https://github.com/stablyai/orca/blob/v1.4.283/src/main/runtime/rpc/methods/plugins/plugins.ts#L298-L306) · [开发请求入口](https://github.com/stablyai/orca/blob/v1.4.283/src/cli/specs/plugin-dev-request.ts#L21-L34)。
+
+### <a id="plugin-mcp-servers"></a>插件 MCP 与主机名单
+
+自 v1.4.276 起，插件可用 `contributes.mcpServers` 声明 stdio 或 Streamable HTTP 服务器；该清单为公开内容，字段不接受机密请求头。执行宿主启用 `ORCA_MCP_SERVERS=1` 后，Orca 会把已启用且获准的插件条目同步到自身的主机名单 `<userData>/mcp-servers/.orca/bot-tools.json`。启动 Agent 时，Orca 按 Agent 和工作区筛选该名单，经各自的原生入口传递配置，同时保留用户原有的 MCP 配置文件。
+
+> [清单版本与字段](https://github.com/stablyai/orca/blob/v1.4.283/src/shared/plugins/contributions/plugin-mcp-server-contribution.ts#L11-L68) · [宿主开关](https://github.com/stablyai/orca/blob/v1.4.283/src/main/mcp-servers/mcp-servers-feature.ts#L1-L12) · [插件资格](https://github.com/stablyai/orca/blob/v1.4.283/src/main/plugins/contributions/plugin-mcp-server-sync.ts#L28-L59)、[同步条件](https://github.com/stablyai/orca/blob/v1.4.283/src/main/plugins/contributions/plugin-mcp-server-sync.ts#L71-L105) · [名单路径](https://github.com/stablyai/orca/blob/v1.4.283/src/main/mcp-servers/mcp-host-list-folder.ts#L1-L5) · [Agent 与工作区筛选](https://github.com/stablyai/orca/blob/v1.4.283/src/main/mcp-servers/mcp-host-list-launch.ts#L21-L52)。
+
+| Agent | 结构化 Chat | Orca 新启动的终端 Agent | 源码 |
+| --- | --- | --- | --- |
+| Codex | 在 `app-server` 的 `thread/start` 或 `thread/resume` 请求中，通过 `config` 传入 `mcp_servers.<name>.*`。 | 为 Codex 传入 `-c mcp_servers.<name>.*` 参数。 | [Chat 配置](https://github.com/stablyai/orca/blob/v1.4.283/src/main/bots/bot-tools-codex.ts#L20-L56) · [新建与恢复](https://github.com/stablyai/orca/blob/v1.4.283/src/main/codex/structured/threads/codex-structured-thread-open.ts#L89-L129) · [终端参数](https://github.com/stablyai/orca/blob/v1.4.283/src/main/mcp-servers/terminal/codex-terminal-mcp-args.ts#L46-L110) |
+| Claude Code | 通过 Claude Agent SDK 的 `mcpServers` 传递，SDK 采用 CLI 参数投递。 | 从 Orca 生成的启动配置文件读取，路径由 `--mcp-config=<path>` 传入。 | [Chat SDK 选项](https://github.com/stablyai/orca/blob/v1.4.283/src/main/claude/structured/launch/claude-bot-session-options.ts#L25-L50) · [终端适配](https://github.com/stablyai/orca/blob/v1.4.283/src/main/mcp-servers/terminal/terminal-mcp-claude-adapters.ts#L16-L33) |
+| Pi | 用 `--extension` 加载 Orca 生成的 `orca-bot-tools.ts`，通过 `ORCA_PI_BOT_TOOLS` 传递配置，由扩展调用 `pi.registerMcpServer`（Pi 0.99+）。 | 在本机 Pi 的 Agent 目录写入带 Orca 标记的扩展（默认路径为 `~/.pi/agent/extensions/orca-mcp-servers.ts`，并保留同名用户文件），配置经 `ORCA_PI_MCP_SERVERS` 传入；WSL 下通过 `--extension` 加载启动文件。 | [Chat 扩展](https://github.com/stablyai/orca/blob/v1.4.283/src/main/bots/bot-tools-pi.ts#L1-L35) · [Chat 启动参数](https://github.com/stablyai/orca/blob/v1.4.283/src/main/pi/rpc/launch/rpc-launch.ts#L185-L199) · [终端扩展](https://github.com/stablyai/orca/blob/v1.4.283/src/main/mcp-servers/terminal/terminal-mcp-pi-adapter.ts#L23-L102) |
+| Antigravity / ACP | `agy acp` 通过 ACP 新建或恢复会话时接收 `mcpServers` 字段。 | Antigravity 终端会话无自动注入，沿用 `agy` 自身的 MCP 配置。 | [Antigravity 启动](https://github.com/stablyai/orca/blob/v1.4.283/src/main/antigravity/antigravity-acp-launch-spec.ts#L94-L105) · [ACP 会话请求](https://github.com/stablyai/orca/blob/v1.4.283/src/main/acp/session/start/acp-structured-handshake.ts#L115-L134)、[恢复握手](https://github.com/stablyai/orca/blob/v1.4.283/src/main/acp/session/start/acp-structured-handshake.ts#L188-L200) · [终端适配器目录](https://github.com/stablyai/orca/blob/v1.4.283/src/main/mcp-servers/terminal/terminal-mcp-adapters.ts#L248-L260) |
+
+**MCP 变更何时生效。** 当名单变化涉及当前结构化 Chat 且本轮工作已结束时，同一 Chat 会在下一轮自动更换 Agent 子进程并接续会话；在途回合以及继续未完成工作的输入仍沿用原进程。终端 Agent 则需重新启动才会收到更新。自动投递仅适用于由 Orca 发起、可识别且有适配器的新启动；恢复已有终端、原始 SSH relay 或在普通 shell 中手动运行命令均不经过该路径。
+
+> [判断名单变化是否影响当前 Chat](https://github.com/stablyai/orca/blob/v1.4.283/src/main/mcp-servers/session-mcp-launch.ts#L144-L189) · [新回合更换进程](https://github.com/stablyai/orca/blob/v1.4.283/src/main/native-chat/agent-session-wire/delivery/structured-agent-session-input-handover.ts#L88-L110)、[在途工作条件](https://github.com/stablyai/orca/blob/v1.4.283/src/main/native-chat/agent-session-wire/delivery/structured-agent-session-delivery-loop-deps.ts#L85-L121) · [终端注入条件](https://github.com/stablyai/orca/blob/v1.4.283/src/main/mcp-servers/terminal/terminal-mcp-launch.ts#L134-L166) · [重启过期终端](https://github.com/stablyai/orca/blob/v1.4.283/src/main/runtime/rpc/methods/mcp-servers.ts#L312-L325)。
 
 ## <a id="browser-pairing"></a>浏览器 OAuth 与 Orca 设备配对
 
@@ -224,13 +274,13 @@ Orca Desktop 的 **Settings → Browser → Remote server workspaces** 可选 **
 Bots                                  Projects
 `-- Bot                               `-- Project
     |-- Home Chat                         `-- Workspace (Git worktree or folder)
-    |-- Side Chats                            |-- Terminal
-    |-- Items                                 `-- Structured Agent Chat
+    |-- Side Chats                            |-- Terminal PTY
+    |-- Items                                 `-- Native Chat
     `-- Automations
 
 Bot Chat or eligible workspace session -> Orchestration Run
                                           `-- Task
-                                              `-- Dispatch -> Worker (Chat or PTY)
+                                              `-- Dispatch -> Worker (Native Chat or Terminal PTY)
 Item -- links one or more Dispatches when work is delegated
 ```
 
@@ -267,12 +317,13 @@ Bot 默认通过 `orca orchestration worker-start --worktree new-child --repo <�
 
 | 使用入口 | 启动与通信 | 源码 |
 | --- | --- | --- |
-| 终端窗格 | 在宿主的伪终端（PTY）内运行 Agent 的交互式命令。 | [终端启动参数](https://github.com/stablyai/orca/blob/v1.4.283/src/main/ipc/pty/spawn/spawn-options-assembly.ts#L135-L165) |
+| 终端窗格 | 在宿主的伪终端（Terminal PTY）内运行 Agent 的交互式命令。 | [终端启动参数](https://github.com/stablyai/orca/blob/v1.4.283/src/main/ipc/pty/spawn/spawn-options-assembly.ts#L135-L165) |
 | Codex 结构化 Chat / Bot | 显式启动 `codex app-server`，以标准输入输出交换 JSON-RPC。 | [Codex 启动](https://github.com/stablyai/orca/blob/v1.4.283/src/main/codex/structured/launch/codex-structured-launch-resolution.ts#L201-L249)、[握手](https://github.com/stablyai/orca/blob/v1.4.283/src/main/codex/app-server/codex-app-server-handshake.ts#L1-L23) |
-| Claude 结构化 Chat / Bot | 由 Claude Agent SDK 启动 CLI，用 `stream-json` 交换消息。 | [Claude SDK 连接](https://github.com/stablyai/orca/blob/v1.4.283/src/main/claude/claude-stream-json-connection.ts#L102-L136) |
-| 其他结构化 Chat / Bot | 19 个适配器走 Agent Client Protocol（ACP），Pi 另用自己的 RPC。 | [结构化运行器注册](https://github.com/stablyai/orca/blob/v1.4.283/src/main/runtime/agent-session/installation/structured-agent-runtime-metadata.ts#L161-L210)、[ACP 适配器目录](https://github.com/stablyai/orca/blob/v1.4.283/src/main/acp/launch/acp-launch-registry.ts#L170-L193) |
+| Claude Code 结构化 Chat / Bot | 由 Claude Agent SDK 启动 CLI，用 `stream-json` 交换消息。 | [Claude SDK 连接](https://github.com/stablyai/orca/blob/v1.4.283/src/main/claude/claude-stream-json-connection.ts#L102-L136) |
+| Pi 结构化 Chat / Bot | 以 `pi --mode rpc` 启动，通过 Pi RPC 通信。 | [Pi 启动](https://github.com/stablyai/orca/blob/v1.4.283/src/main/pi/rpc/launch/rpc-launch.ts#L176-L185) |
+| Antigravity、Kimi、MiMo 等结构化 Chat / Bot | 通过 ACP（Agent Client Protocol）接入。 | [结构化运行器注册](https://github.com/stablyai/orca/blob/v1.4.283/src/main/runtime/agent-session/installation/structured-agent-runtime-metadata.ts#L161-L210)、[ACP 适配器目录](https://github.com/stablyai/orca/blob/v1.4.283/src/main/acp/launch/acp-launch-registry.ts#L170-L193) |
 
-Windows 上直接打开的普通 WSL 工作区需启用实验性 **WSL distros as hosts** 并将项目加入该宿主才能使用原生结构化 Chat，Linux 上若 Antigravity 面板提示缺 `secret-tool`，安装 `libsecret-tools` 可恢复单账号读取（终端可继续直接运行 `agy`）。
+Windows 上直接打开的普通 WSL 工作区需启用实验性 **WSL distros as hosts**，并将项目加入该宿主后才能使用结构化 Chat；Linux 上若 Antigravity 面板提示缺少 `secret-tool`，安装 `libsecret-tools` 可恢复单账号读取（终端窗格可继续直接运行 `agy`）。
 
 ### <a id="agent-cwd-and-config-home"></a>工作目录与用户级规则
 
@@ -307,7 +358,7 @@ orca-ide account select --agent codex --account '<account-id>'
 
 已有 OAuth 登录需要与外部 CLI 或 Python SDK 共用时，按[Codex 与 Orca 共用 OAuth 账号](codex.md#orca-shared-oauth)移交并统一账号入口。
 
-**第三方模型提供商。** 按 `CODEX_HOME` 区分的 `codex-*` 包装器不会自动注册成独立 Agent。Settings → Agents 下的 Command Override 只有一个全局 Codex 槽位，适合替换该内置入口。要复用多个包装器，用 Quick Commands 的 **Terminal（终端）** 模式保存各自的命令。运行时在交互式终端窗格中打开 Codex TUI，效果与直接执行 `codex-*` 相同。原生结构化 Chat 的气泡界面有独立入口。网页标签栏和手机会话菜单的快捷入口只在 Git 工作树会话显示，普通文件夹工作区不显示。将 **Saved on（保存于）** 设为配对宿主，网页和手机 App 才能共用这份命令列表。
+**第三方模型提供商。** 按 `CODEX_HOME` 区分的 `codex-*` 包装器不会自动注册成独立 Agent。Settings → Agents 下的 Command Override 只有一个全局 Codex 槽位，适合替换该内置入口。要复用多个包装器，用 Quick Commands 的 **Terminal（终端）** 模式保存各自的命令。运行时在交互式终端窗格中打开 Codex TUI，效果与直接执行 `codex-*` 相同；结构化 Chat 则有独立的启动入口。网页标签栏和手机会话菜单的快捷入口只在 Git 工作树会话显示，普通文件夹工作区不显示。将 **Saved on（保存于）** 设为配对宿主，网页和手机 App 才能共用这份命令列表。
 
 > [Codex 的默认探测命令](https://github.com/stablyai/orca/blob/v1.4.283/src/shared/agent-launch/catalog/tui-agent-config.ts#L64-L72)、[按 Agent 保存命令设置](https://github.com/stablyai/orca/blob/v1.4.283/src/shared/settings/global-settings-types.ts#L374-L405)、[Quick Commands](https://github.com/stablyai/orca/blob/v1.4.283/docs/site/content/docs/terminal.mdx#L170-L176)。
 > [网页快捷入口的工作树限制](https://github.com/stablyai/orca/blob/v1.4.283/src/renderer/src/components/tab-bar/quick-commands/TabBarQuickCommandsButton.tsx#L156-L174)、[手机会话菜单](https://github.com/stablyai/orca/blob/v1.4.283/mobile/src/session/MobileSessionHeaderMoreMenu.tsx#L63-L75)、[按所选宿主保存](https://github.com/stablyai/orca/blob/v1.4.283/src/renderer/src/components/settings/quick-commands/QuickCommandsPane.tsx#L235-L250)、[手机读取宿主命令](https://github.com/stablyai/orca/blob/v1.4.283/mobile/src/terminal/quick-commands/mobile-quick-command-operations.ts#L11-L29)。
@@ -322,7 +373,7 @@ Orca v1.4.283 的 `agent launch` 和 `orchestration worker-start` 都没有单�
 
 - **复用对应账号的 CLI。** 若已有空闲且适合本任务的 Codex CLI，会话通过账号核对后用 `worker-start --terminal` 派发，无需切换宿主选号。
 - **用进程级入口启动。** 若宿主提供按账号隔离的启动命令，可用 `orca terminal create --command '<账号入口>'` 打开 CLI，再核对进程的凭据目录以及 Orca 是否已识别它，最后按终端句柄派发。即使入口复用了 Orca 受管账号目录，自定义命令的实际账号也可能与 Orca 给外层终端记录的账号不同，需核对 Codex 进程。该组合要在目标环境验证。
-- **用 Orca 内置启动。** 可以暂时改变执行宿主选号时，记下原选择，再依次用 `account select` 和 `agent launch --agent codex --surface terminal` 启动各账号的 CLI。每次先核对该终端的实际账号，再切下一号。启动后恢复原选择，保留期间用户另行作出的选择。随后把任务同时派给各自的终端。此流程在 v1.4.283 的 Linux 执行宿主上已实测。临时选号会影响同宿主在这段时间内的其他新启动，以及原生 Chat 下一轮的用号。
+- **用 Orca 内置启动。** 可以暂时改变执行宿主选号时，记下原选择，再依次用 `account select` 和 `agent launch --agent codex --surface terminal` 启动各账号的 CLI。每次先核对该终端的实际账号，再切下一号。启动后恢复原选择，保留期间用户另行作出的选择。随后把任务同时派给各自的终端。此流程在 v1.4.283 的 Linux 执行宿主上已实测。临时选号会影响同宿主在这段时间内的其他新启动，以及结构化 Chat 下一轮的用号。
 
 > [可复用终端的识别条件](https://github.com/stablyai/orca/blob/v1.4.283/src/main/runtime/rpc/methods/orchestration/worker/start/placement/explicit-worker-terminal-validation.ts#L55-L69)、[CLI 与 Chat 切换行为](https://github.com/stablyai/orca/blob/v1.4.283/docs/site/content/docs/agents/codex-hot-swap.mdx#L15-L25)。
 
