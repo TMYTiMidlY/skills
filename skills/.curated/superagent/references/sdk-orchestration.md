@@ -117,7 +117,7 @@ PYTHONDONTWRITEBYTECODE=1 uv run scripts/codex_dispatch.py --self-test
 
 ## <a id="accounts-and-resources"></a>账号租约、进程围栏与水位切换
 
-依据[并发容量与单写者边界](collaboration.md#parallel-dispatch)为同一账号的独立线程分配并发槽位，按账号维护租约池与容量控制器；配额实际共用的入口归入同一账本估算容量，并统筹宿主机的 CPU、内存、swap 和本地构建线程预算。
+依据[并发容量与单写者边界](collaboration.md#parallel-dispatch)按账号维护租约池与容量控制器；配额实际共用的入口归入同一账本估算容量，并统筹宿主机的 CPU、内存、swap 和本地构建线程预算。
 
 控制面状态库使用 SQLite WAL 模式配合 `BEGIN IMMEDIATE` 事务原子发放随机 token 租约，依靠独立守护线程维持心跳，并通过 Linux `boot_id + /proc/<pid>/stat starttime` 唯一标识进程世代。租约 TTL 过期仅使数据库记录失效，槽位真正复用前还必须通过内核文件锁与双层 runtime fence 校验：子进程守卫只有在彻底收割完整个 `app-server` 进程组后才会释放槽位与工作区的 runtime fence，从而保证即便原 worker 遭遇 `SIGKILL`，残留的工具子进程也不会与新调度的实例撞车。
 
