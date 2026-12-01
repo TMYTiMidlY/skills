@@ -54,7 +54,7 @@ Agent Skills 开放规范为 `SKILL.md` 定义 6 个字段：
 - **插件命名空间**：`plugins/<plugin>/skills/<skill>/`，安装或调用时由插件名提供命名空间；skill 本身仍是独立 bundle。
 - **Monorepo 嵌套发现**：仓库子目录各自放 `.claude/skills/` 等发现目录，名称可带目录限定；嵌套的是项目目录，不是 skill 套 skill。
 
-## Harness 的私有扩展
+## <a id="harness-extensions"></a>Harness 的私有扩展
 
 各 harness 可以识别官方 6 字段之外的 frontmatter，但这些字段不自动具备跨工具可移植性：
 

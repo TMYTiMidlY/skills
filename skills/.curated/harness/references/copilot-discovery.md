@@ -72,7 +72,7 @@ async function bBt(t, e, r, n) {
 
 **所有 walk-up 的 boundary 都是 git root**——如果 cwd 在一个独立的子 git repo 里，上溯到子 repo 的 root 就停，看不到父目录。
 
-### 子系统总对比表
+### <a id="discovery-boundaries"></a>子系统总对比表
 
 | 子系统 | Walk-up | Boundary | 不在 git repo 时 | 用户级路径 | Env 覆盖 |
 |--------|---------|----------|------------------|-----------|----------|
@@ -121,7 +121,7 @@ direnv 本身改不了 copilot 找配置的路径（copilot 是独立进程读�
 后面 MCP / Skills / Hooks 章节的"多 repo 工作区漏装"排障节都复用这个 helper，不再重复定义。
 
 ---
-## Custom Instructions（指令文件）
+## <a id="instructions"></a>Custom Instructions（指令文件）
 
 Custom Instructions 是 Copilot CLI 往 system prompt 里注入的用户/项目自定义指令。**它们不走 `bBt`**，而是用自己的一组专用函数分别处理 git root、cwd、中间层三个位置。
 
@@ -499,7 +499,7 @@ let z = l ? Promise.resolve(void 0) : eB(t, true, r, u, {...});
 - 参考官方文档[config-dir-reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference)：用户级 `~/.copilot/copilot-instructions.md`、`~/.copilot/instructions/`
 
 ---
-## Hooks（preToolUse / Safety Net）
+## <a id="hooks"></a>Hooks（preToolUse / Safety Net）
 
 ### Hooks 发现机制（不做 walk-up）
 
@@ -690,7 +690,7 @@ npx -y cc-safety-net explain "gh repo view"   # 应显示 blocked
 - 区分"规则定义在哪"和"hook 在哪激活"：前者决定规则内容，后者决定拦截是否发生。
 
 ---
-## MCP 配置
+## <a id="mcp"></a>MCP 配置
 
 > MCP（Model Context Protocol，模型上下文协议）：agent 借它挂载外部工具 / 数据源。Copilot CLI 有多处 MCP 配置文件，发现逻辑复用本章前面的 walk-up（向上查找）机制。
 
@@ -916,7 +916,7 @@ headers 里硬编码 PAT。文件 `chmod 600` + 不入版本控制。
 
 ---
 
-## Skills 发现
+## <a id="skills"></a>Skills 发现
 
 Copilot CLI 的 skill 来自三类位置，CLI 内置 `/skills` 帮助与官方文档一致（参考官方文档[add-skills](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-skills)、[about-agent-skills](https://docs.github.com/en/copilot/concepts/agents/about-agent-skills)、[config-dir-reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference)）：
 

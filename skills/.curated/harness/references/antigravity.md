@@ -161,7 +161,7 @@ export DBUS_SESSION_BUS_ADDRESS="unix:path=$gdir/agy-no-keyring-bus"
 - **非 Git 多仓父目录**：当前目录若不是 Git 仓库，Antigravity 只扫描当前目录本身，不会向下进入子仓库读取其 `AGENTS.md` 或 `.agents/skills/`。子仓库的规则与技能只有在会话或委派 worker 以该 Git 仓库或 worktree 根为 `cwd` 启动时才会生效。
 - **个人全局侧**：CLI 后端的全局配置根仅枚举 `~/.gemini/antigravity-cli`、`~/.gemini` 与 `~/.gemini/config` 三处（传 `--gemini_dir` 时后两者随实例根及其 `config` 目录重定向），不直接扫描 `~/.agents/`；因此项目级 `<dir>/.agents/skills/` 可被工作区原生发现，用户级 `~/.agents/skills/` 与全局规则须通过下方 `config/` 入口显式接入。
 
-### Skills 发现、兼容性与优先级
+### <a id="skills-discovery"></a>Skills 发现、兼容性与优先级
 
 - **用户级共享 `skills` 接入**：要在 Antigravity 中复用全局 `~/.agents/skills/`，推荐软链到 `~/.gemini/config/skills`：
   ```bash

@@ -271,10 +271,40 @@ Orca v1.4.283 的 `agent launch` 和 `orchestration worker-start` 都没有单�
 
 ## <a id="skills"></a>Skill 发现、管理与运行时加载
 
-- **目录发现。** Orca 在执行宿主扫描 `~/.agents/skills`、`~/.claude/skills`、`~/.gemini/config/skills`、`~/.codex/skills` 等用户目录，以及项目级 `.agents/skills`、`.claude/skills`、`.codex/skills` 等。全局扫描没有默认的 `~/.orca/skills`，也不会枚举包装器私有 `CODEX_HOME` 下的 `skills/`。 [用户级和项目级目录](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/main/skills/discovery/skill-discovery-sources.ts#L46-L310)
-- **界面和命令。** Orca 的 Skills 管理页显示发现结果并提供安装及更新入口。无头宿主用 `orca-ide skills` 安装或更新 Orca 内置 skills。结构化 Chat 的 Slash 选择器也会读 Agent 报告的技能，例如 Codex App Server 的 `skills/list`。因此某个 Agent 会话的技能目录可以包含全局页面没有扫描到的条目。实际加载与执行由底层 Agent 完成。 [Skills 管理页](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/renderer/src/components/skills/SkillsPage.tsx#L1-L90)、[内置 skills 管理命令](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/docs/site/content/docs/cli/skills.mdx#L33-L102)、[Codex 技能目录请求](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/main/codex/structured/catalog/codex-skill-list.ts#L11-L86)
-- **Bot 会话注入。** Orca 把 Bot Home 中的 `skills/` 软链到 Bot 的 Agent 发现入口，也为关联项目组装额外的技能目录。Codex 通过 `skills/extraRoots/set` 接收额外目录，Claude 通过 SDK 的目录发现选项和会话指令接入。 [Bot 自有 skills 软链](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/main/bots/bot-own-skills.ts#L27-L60)、[Bot 关联项目目录](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/main/bots/bot-skill-projects.ts#L104-L150)、[Codex 额外目录](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/main/codex/structured/launch/codex-structured-skill-roots.ts#L131-L173)、[Claude Bot SDK 选项](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/main/claude/structured/launch/claude-bot-session-options.ts#L26-L49)
-- **共享目录。** 多个入口软链指向同一实体时，Orca 按 `SKILL.md` 的真实路径去重。安装或更新也会落到共享实体目录，各软链入口都会看到改动。有同名自管 skill 时先核对安装计划的实际目标。 [发现去重](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/main/skills/discovery/skill-native-discovery.ts#L186-L216)、[安装目标去重](https://github.com/stablyai/orca/blob/578fa6aa03dd9898c72bf0a5f798335d6c20ffda/src/main/skills/bundled-skill-install/bundled-skill-targets.ts#L59-L113)
+### <a id="bundled-skill-guides"></a>Orca 内置指南
+
+`orca-ide skills list` 列出本机二进制内置的指南，`skills get <name>` 按需读取同版本正文和参考页，指南正文随 Orca 二进制升级。`skills install` 写入引导 Agent 调用当前 Orca CLI 的简短 `SKILL.md`，默认全局安装，传 `--local` 时写入当前项目；`skills update` 更新已安装的受管入口，默认保留自改或同名自管副本。当多个共享入口指向同一实体时，安装或更新该实体会影响所有指向它的入口。 [指南读取、安装与更新](https://github.com/stablyai/orca/blob/v1.4.283/docs/site/content/docs/cli/skills.mdx#L33-L81) · [安装目标去重](https://github.com/stablyai/orca/blob/v1.4.283/src/main/skills/bundled-skill-install/bundled-skill-targets.ts#L59-L113)
+
+v1.4.283 的 CLI 与源码目录均列出 11 个指南。
+
+| 指南 | 用途 |
+| --- | --- |
+| `orca-cli` | 工作树、终端、自动化、嵌入浏览器和工作区交接 |
+| `orchestration` | Run、任务、受监督的 worker、消息与决策门禁 |
+| `orca-computer-use` | 通过 `orca computer` 后台操作桌面应用窗口 |
+| `orca-emulator` | macOS 上的 iOS Simulator 操作 |
+| `orca-emulator-android` | 通过 adb 操作 Android 模拟器或设备 |
+| `orca-jira`、`jira-tickets` | 通过 Orca 已保存的 Jira 连接读写工单 |
+| `orca-linear`、`linear-tickets` | 通过 Orca 操作 Linear 工单，后者为兼容名称 |
+| `orca-per-workspace-env` | 配置和诊断按工作区创建的临时执行环境 |
+| `orca-plugin-authoring` | 开发、测试和发布 Orca 插件 |
+
+> [二进制指南目录](https://github.com/stablyai/orca/blob/v1.4.283/src/cli/skills/bundled-skill-guides.ts#L5256-L5334)。
+
+### <a id="user-project-bot-skills"></a>用户、项目和 Bot 自有 Skills
+
+- **发现与盘点。** Skills 管理页盘点执行宿主的用户级入口（如 `~/.agents/skills`、`~/.claude/skills`、`~/.gemini/config/skills`、`~/.codex/skills`）和工作区入口，也支持安装共享包和管理已装版本。项目可在 `.agents/skills/<name>/SKILL.md` 维护自有技能，具体 Agent 也可有各自的发现目录；Orca 按 `SKILL.md` 的真实路径去重。全局盘点未设默认的 `~/.orca/skills`，包装器的私有 `CODEX_HOME` 也不在扫描范围内；实际加载仍由对应 Agent 执行，例如 Codex Chat 的 Slash 选择器会读取 App Server 的 `skills/list`。 [发现目录](https://github.com/stablyai/orca/blob/v1.4.283/src/main/skills/discovery/skill-discovery-sources.ts#L46-L310) · [发现去重](https://github.com/stablyai/orca/blob/v1.4.283/src/main/skills/discovery/skill-native-discovery.ts#L170-L210) · [Skills 管理页](https://github.com/stablyai/orca/blob/v1.4.283/docs/site/content/docs/cli/skills.mdx#L83-L95) · [Codex 技能列表](https://github.com/stablyai/orca/blob/v1.4.283/src/main/codex/structured/catalog/codex-skill-list.ts#L11-L86)
+- **Bot 自有目录。** 可在 **Settings → Bots → 目标 Bot → Skills** 中查看；标准目录为 `~/.orca/bots/<folder>/skills/<name>/SKILL.md`，隔离数据根下的路径见 [Bot Home](#state-and-bots)。Orca 会为 Bot 目录中的 `.agents/skills` 和 `.claude/skills` 补齐软链，并保留已有的同名入口。 [Bot 自有技能与链接](https://github.com/stablyai/orca/blob/v1.4.283/src/main/bots/bot-own-skills.ts#L31-L60) · [软链生成](https://github.com/stablyai/orca/blob/v1.4.283/src/main/bots/bot-own-skills.ts#L101-L130)
+- **Bot 关联项目。** 通过同页的 **Link a project** 可关联同一执行宿主上已登记的项目。每个项目仅扫描 `.agents/skills`，未找到可用技能时再回退到 `.claude/skills`；Orca 在 profile 下组装只含技能链接的目录，项目的 `AGENTS.md`、插件、命令及其他配置均留在原项目中。 [扫描和链接](https://github.com/stablyai/orca/blob/v1.4.283/src/main/bots/bot-skill-projects.ts#L87-L157)
+
+| Bot 后端 | 关联项目技能的加载方式 |
+| --- | --- |
+| Codex | App Server 通过 `skills/extraRoots/set` 接收额外技能根。 [Codex 加载](https://github.com/stablyai/orca/blob/v1.4.283/src/main/codex/structured/launch/codex-structured-skill-roots.ts#L131-L173) |
+| Claude | SDK 通过 `additionalDirectories` 读取仅含技能链接的附加目录。 [Claude 附加目录](https://github.com/stablyai/orca/blob/v1.4.283/src/main/claude/structured/launch/claude-discovery-options.ts#L22-L36) |
+| Pi | 启动时用 `--skill <目录>` 加载。 [Pi 启动参数](https://github.com/stablyai/orca/blob/v1.4.283/src/main/pi/rpc/launch/rpc-launch.ts#L177-L189) |
+| Antigravity | v1.4.283 的 ACP 接入未注入额外技能目录，Orca 改在会话指令中列出名称、简介和 `SKILL.md` 路径，由模型按需读取。 [Antigravity 启动规格](https://github.com/stablyai/orca/blob/v1.4.283/src/main/antigravity/antigravity-acp-launch-spec.ts#L95-L162) · [ACP 指令回退](https://github.com/stablyai/orca/blob/v1.4.283/src/main/acp/launch/acp-structured-launch-resolution.ts#L229-L259) · [说明文字的内容](https://github.com/stablyai/orca/blob/v1.4.283/src/main/native-chat/native-chat-skill-roots.ts#L44-L67) |
+
+**Share Bundle。** 在 **Skills → Share skills** 或通过 `orca skills share --skill <名称或发现 ID>` 打包显式选中的已发现技能，范围包括自写、第三方或已发现的官方入口；CLI 可用 `orca skills installed --json` 查询选择器，并重复传入 `--skill`。发布前需登录 Orca，使用 CLI 时还须在 **Settings → Share Skills** 开启允许 Agent 和 CLI 发布的开关。压缩包经 Orca Cloud（`share.onorca.dev`）上传并生成未列出的分享链接，持链接者均可查看和安装。包内文件按原内容打包且无自动脱敏，发布前逐项核对脚本、凭据和私有内容。 [分享与授权](https://github.com/stablyai/orca/blob/v1.4.283/docs/site/content/docs/cli/skills.mdx#L89-L102) · [打包文件](https://github.com/stablyai/orca/blob/v1.4.283/src/main/skills/bundle-archive/skill-bundle-creation.ts#L73-L102) · [云服务地址](https://github.com/stablyai/orca/blob/v1.4.283/src/main/artifacts/artifact-cloud-config.ts#L1-L11)
 
 ## <a id="state-and-bots"></a>配置、持久化与 Bot
 

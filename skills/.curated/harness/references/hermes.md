@@ -377,7 +377,7 @@ hermes `gemini` provider 硬编码 `inference_base_url=https://generativelanguag
 
 `hermes auth remove` 会顺带把 `.env` 里该 env var 一起清掉，不用手动删。api_key 类 provider 下次启动从 env 重建；OAuth 类（如 `openai-codex` 的 device_code）必须重新 `hermes login`。避免直接删整个 `auth.json`（会连带干掉 copilot 的 `gh auth token` 和 openai-codex 的 OAuth 态）。
 
-## Skill 体系
+## <a id="skills"></a>Skill 体系
 
 ### 三种来源
 
@@ -416,7 +416,7 @@ install / uninstall 见上，其余子命令补全整个 `hermes skills` 命令�
 
 不确定 skill 名时先 `search` 找、`inspect` 预览再决定装不装；local 根的确切位置以 `hermes skills env` 输出为准。
 
-### external_dirs：把任意目录当 skill 仓库挂进来
+### <a id="external-skill-roots"></a>external_dirs：把任意目录当 skill 仓库挂进来
 
 `~/.hermes/config.yaml` 的 `skills.external_dirs: []` 是 list，支持 `~` 和 `${VAR}` 展开，不存在的路径静默跳过（`agent/skill_utils.py:get_external_skills_dirs`）。
 
@@ -427,7 +427,7 @@ install / uninstall 见上，其余子命令补全整个 `hermes skills` 命令�
 - 同名遮蔽：`~/.hermes/skills/` 里的本地版 > external 版。
 - 典型用法：把 `~/.agents/skills` 这类跨工具共享目录加进来，一次配好。
 
-### 按项目启用 skill：没原生方案
+### <a id="project-skill-discovery"></a>按项目启用 skill：没原生方案
 
 Hermes **不做 walk-up 发现**——不会自动读项目根的 `.agents/skills/` 或 `.hermes/skills/`。能按 cwd 生效的只有 `.hermes.md / AGENTS.md / CLAUDE.md / .cursorrules` 这类**上下文文件**，那只是塞进 system prompt 的文本指令，和 skill 加载无关。
 
@@ -445,7 +445,7 @@ skill 文件怎么进容器 / 远端取决于 backend，关键差别在**对 sym
 
 结论：想跨 backend 通吃，就用 `external_dirs` 指向真实目录，不要在 `~/.hermes/skills/` 里架 symlink。
 
-### `--skills` / `-s`：预加载
+### <a id="skill-preload"></a>`--skills` / `-s`：预加载
 
 默认 Hermes 对 skill 走**渐进式披露**——system prompt 里只塞一份索引（name + description），agent 要用了才调 `skill_view` 把 SKILL.md 正文拉进来。`--skills <name>` / `-s <name>` 跳过这一层：
 

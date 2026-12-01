@@ -333,7 +333,7 @@ copilot mcp get github
 
 > 依据：[GitHub 官方 MCP 文档](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers)与[加载优先级](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#mcp-server-loading-priority)（2026-08-26 核）；实测 Copilot CLI `1.0.81-9` 的 `copilot mcp --help`、`list --help` 与 `get --help`。更细的 walk-up 与历史版本行为见 [Copilot CLI 配置发现](copilot-discovery.md)。
 
-### Claude Code
+### <a id="claude-config-discovery"></a>Claude Code
 
 Claude Code 有三个用户可选 scope：local 和 user 都存在 `~/.claude.json`，但 local 挂在当前项目路径下；project 存在项目根 `.mcp.json`。同名 server 不做字段级合并，而是整项选最高优先级来源：
 
@@ -358,7 +358,7 @@ claude mcp get github
 
 > 依据：[Claude Code MCP 官方文档](https://code.claude.com/docs/en/mcp)（2026-08-26 核）；实测 Claude Code `2.1.202` 的 `claude mcp --help` 与 `list --help`。Claude Code 闭源，scope 合并和 WebSocket 枚举边界按官方文档记录。
 
-### Codex
+### <a id="codex-config-discovery"></a>Codex
 
 Codex 把 MCP 放在普通 TOML 配置层的 `[mcp_servers.<key>]` 下。日常可见的来源是用户级 `${CODEX_HOME}/config.toml`、受信任项目的 `.codex/config.toml`、运行时 `-c key=value` 覆盖和插件 manifest；系统层位于 Linux / macOS 的 `/etc/codex/config.toml` 或 Windows 的 `%ProgramData%\OpenAI\Codex\config.toml`，企业配置还能提供或约束条目。项目层未获 trust 时会被发现但禁用。
 
@@ -474,7 +474,7 @@ gemini extensions install https://github.com/github/github-mcp-server
 
 > 依据：[Gemini CLI MCP 官方文档](https://geminicli.com/docs/tools/mcp-server/)与[配置层文档](https://geminicli.com/docs/reference/configuration/)（2026-08-26 核）。当前环境未安装 Gemini CLI，本节未做 live 验证；命令、路径和 trust 行为按官方文档记录。
 
-### Cursor
+### <a id="cursor-config-discovery"></a>Cursor
 
 Cursor Editor 与 Cursor CLI 共用 MCP 配置。用户级文件是 `~/.cursor/mcp.json`，项目配置是各目录的 `.cursor/mcp.json`；CLI 会从当前目录向父目录发现配置。Marketplace / plugin、团队分发和 Extension API 还可能动态提供 server，因此文件扫描不是完整清单。
 

@@ -424,7 +424,7 @@ const helloTool = defineTool({
 export default function (pi: ExtensionAPI) { pi.registerTool(helloTool); }
 ```
 
-### 生命周期事件（通知 vs 可拦截/改写）
+### <a id="extension-events"></a>生命周期事件（通知 vs 可拦截/改写）
 
 `types.ts` 恰好导出 **33** 个事件；其中 **15** 个具有决策/取消/改写/替换/处理语义（其余为通知）：
 
@@ -523,7 +523,7 @@ export default function (pi: ExtensionAPI) { pi.registerTool(helloTool); }
 
 > `packages/coding-agent/docs/packages.md`:55-172；`src/package-manager-cli.ts:77-289`；`src/core/package-manager.ts:48-53,614-619,1435-1446`；`pi.dev/packages`（快照）。
 
-### 开发闭环
+### <a id="resource-reload"></a>开发闭环
 
 ```
 写：~/.pi/agent/extensions/x.ts（或项目 .pi/extensions/x.ts）——自动发现
