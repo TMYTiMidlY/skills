@@ -90,7 +90,7 @@ description: 用于 Copilot CLI、Claude Code、Codex、DeepSeek Harness、Curso
   - **来源与保真度**：各工具的持久化格式和可恢复条目不同，不能把某一工具的字段规则套到其他来源。缺失内容和有损回退须在报告中注明；离线归档不等于可继续运行的原生会话。
 
   > Copilot 的 `events.jsonl` 缺失时，`--copilot-db <session-store.db>` 可从 `turns` 表回退，但只有用户和助手文本，无法恢复交互式决策与工具条目。Bun 原生二进制缺少该 SQLite 回退能力；DSH 压缩日志也需要运行时支持 Zstandard。Codex 的 guardian 子线程默认并入 `show` 输出并标注来源（`--no-guardian` 只看主会话），`search` 默认排除 guardian 噪音（`--include-guardian` 保留）；Cursor Agent 只读 `~/.cursor/chats` 的 SQLite 存档，来源中没有逐消息时间戳与 token 用量，保持未知而非补 0。具体限制见 [asmgr 来源与读取说明](https://github.com/TMYTiMidlY/agent-session-manager/blob/v0.6.0/README.md#L37-L79)、[Cursor 格式说明](https://github.com/TMYTiMidlY/agent-session-manager/blob/v0.6.0/docs/cursor-format.md)与[归档保真度说明](https://github.com/TMYTiMidlY/agent-session-manager/blob/v0.6.0/docs/adr/0003-archive-reconstruction-fidelity.md#L7-L25)。
-- **正式交接文档**：若用户明确要"交接给下一个 agent / 写 handoff"，结合 `plan` skill（写给实施者的自包含正式文档）或仓库自带的 handoff 流程，不要在本 skill 里重造。
+- **正式交接文档**：若用户明确要把工作交给下一位 agent，按项目约定或 `handoff` skill 整理目标、当前状态、关键依据和待办。
 
 ## 关于导出工具
 

@@ -1,6 +1,6 @@
 # OpeniLink Hub（微信 ClawBot）自托管部署
 
-> [OpeniLink Hub](https://github.com/openilink/openilink-hub)（开源 MIT）是微信 **ClawBot / iLink 协议** 的自托管消息平台：单一 `oih` 二进制（或官方 docker 镜像）+ 默认 SQLite，监听 `:9800`。本文只覆盖**部署 / 反代 / env**；收发消息、Bot/管理 API、scope 的**使用**见 `wechat-clawbot` skill。
+> [OpeniLink Hub](https://github.com/openilink/openilink-hub)（开源 MIT）是微信 **ClawBot / iLink 协议** 的自托管消息平台：单一 `oih` 二进制（或官方 docker 镜像）+ 默认 SQLite，监听 `:9800`。本文涵盖部署、反向代理和环境变量配置。
 
 ## 最小起步（单机、SQLite、零配置）
 

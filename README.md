@@ -18,13 +18,10 @@
 | `network` | OpenWrt 设备、外部 Wi-Fi 接入本地网络、WireGuard / EasyTier 组网、远程接入及 WSL/远端网络管道 |
 | `vps-maintenance` | VPS 初始化、安全加固、网络质量检查、反向代理与基础服务部署 |
 | `docker-maintenance` | 受限 Docker 容器的环境探测、只读挂载处理、工具安装与无浏览器认证 |
-| `docs-writer` | 中文论文、docx 汇报和演示文稿的写作修订、引用核查与配图管理 |
 | `mess` | 按症状检索并沉淀疑难杂症的复现、根因与可靠解法 |
-| `plan` | 面向其他智能体或执行者的自包含、分步可验证正式实施方案 |
 | `dredge-up` | 跨工具的会话收尾与交接盘点；确认会话来源，回读原始对话并核对状态，找回遗漏的承诺 |
 | `browser-use` | 网页自动化、登录态复用及嵌入数据提取，按任务组合浏览器、直接 HTTP 与文件格式解析工具 |
 | `reversing` | 移动端应用、游戏与桌面客户端的逆向取证：规则和数据还原、设备侧取数、原生保护与诊断上报；区分静态能力、配置启用和实际行为 |
-| `wechat-clawbot` | OpeniLink Hub 微信消息、事件接收及 Bot/App 权限管理 |
 
 ### 嫁接自其他仓库
 
@@ -95,14 +92,20 @@
 
 `ponytail/`、`superpowers/` 和 `worktrunk/` 与上面其他条目不同：上游本身是一个打包了多个 skill 的仓库（分别是 6 个、14 个和 2 个），不是单一能力，所以嫁接时多套了一层以仓库名命名的目录，保留归属、也不与本仓已有的同类 skill（如 `tdd`、`git`、`diagnose`）合并或去重。前两者还有一点相似：都不满足于"等用户调用"，而是各自想办法让自己在没人主动喊它时也生效——`ponytail` 靠 Claude Code/Codex 等宿主的生命周期 hook 在每次会话/每条消息注入规则；`superpowers` 的 `using-superpowers` 则是在 skill 正文里直接写死"对话开始时必须先调用本 skill，包括在回答任何澄清性提问之前"。两种"强迫生效"的实现层级不同（前者是宿主机制，后者是文档层面的自我指令），但目的一致。`worktrunk/` 则是另一类：它是某个 CLI 工具（`wt`）随仓库分发的官方配套 skill，正文假定该二进制已装好，`reference/` 直接同步自其文档站。
 
-此外，`skills/.legacy/` 目录下存放已弃用的 skill，仅作归档保留。
-
 ### 官方发行包移植
 
 | Skill | 原版来源 | 说明 |
 | --- | --- | --- |
 | [redapp-cli](skills/redapp-cli/SKILL.md) | [redskillhub-upload 1.0.6](https://registry.npmjs.org/redskillhub-upload/-/redskillhub-upload-1.0.6.tgz) | 调试、查询、上传、真机预览或送审小红书小工具，统一托管登录及凭据写回 |
 | [minitool-zip-builder](skills/minitool-zip-builder/SKILL.md) | [小红书官方构建 skill 1.11.1](https://fe-static.xhscdn.com/minitool/20261117152455/minitool-zip-builder-1.11.1.skill) | 按小红书容器规范构建、检查和打包离线 H5 |
+
+### 退役归档
+
+`skills/.legacy/` 保存历史资料。`plan`、`wechat-clawbot` 和 `docs-writer` 于 2026-12-01 从 `skills/.curated/` 迁出，原说明可在归档中查阅。
+
+- [plan](skills/.legacy/plan/README.md)
+- [wechat-clawbot](skills/.legacy/wechat-clawbot/README.md)
+- [docs-writer](skills/.legacy/docs-writer/README.md)
 
 ### 外部 Skill 的适配规则
 

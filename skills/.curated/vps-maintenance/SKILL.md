@@ -1,6 +1,6 @@
 ---
 name: vps-maintenance
-description: 初始化或维护 VPS/服务器时使用，涵盖安全加固、网络与 IP 质量检查和基础服务部署。远程操作优先使用 portal；Caddy 与客户端网络转用 network，微信 Bot 操作转用 wechat-clawbot skill。
+description: 初始化或维护 VPS/服务器时使用，涵盖安全加固、网络与 IP 质量检查和基础服务部署。远程操作优先使用 portal，Caddy 与客户端网络转用 network。
 ---
 
 # VPS Maintenance
@@ -176,7 +176,7 @@ Caddy 反向代理、域名/IP 模式、local root CA、Caddyfile 与 Admin API�
 
 ### 微信 ClawBot Hub（OpeniLink Hub）
 
-自托管微信 ClawBot/iLink 消息平台 `oih`（二进制 / docker，默认 SQLite，监听 `:9800`）的部署：最小起步、PostgreSQL/MinIO 生产 compose、关键 env、Caddy 反代，以及 **`RP_ORIGIN`/`RP_ID` 必须等于对外 origin 否则 Passkey 登录失败** 这个必踩坑见 [references/wechat-clawbot.md](references/wechat-clawbot.md)。**收发消息 / Bot/管理 API / scope 等使用侧操作由 `wechat-clawbot` skill 覆盖。**
+自托管微信 ClawBot/iLink 消息平台 `oih`（二进制 / docker，默认 SQLite，监听 `:9800`）的部署：最小起步、PostgreSQL/MinIO 生产 compose、关键 env、Caddy 反代，以及 **`RP_ORIGIN`/`RP_ID` 必须等于对外 origin 否则 Passkey 登录失败** 这个必踩坑见 [OpeniLink Hub 自托管部署](references/wechat-clawbot.md)。
 
 ### error-pages
 

@@ -2,7 +2,7 @@
 
 本篇重点说明 DSH 或脚本怎样通过 CLIProxyAPI（CPA）使用 Codex 订阅生成、编辑图片：先区分操作和输入，再说明调用路径、遮罩和图片参数，随后介绍 DSH／脚本怎样连接 CPA，并给出请求写法和并发处理说明。公共 OpenAI Images API 只作明确标注的对照，其参数规范不自动成为订阅端点的承诺。
 
-Codex 内置工具的启用条件、请求构造、思考程度和耗时统计见 [Codex 生图运行时](codex.md#image-runtime)；登录材料的读取、刷新和跨程序复用见[订阅登录凭据](codex.md#subscription-auth)。参考素材准备、构图、定向修订和透明拆图的方法见 docs-writer skill 的 GPT Image 生图经验。
+Codex 内置工具的启用条件、请求构造、思考程度和耗时统计见 [Codex 生图运行时](codex.md#image-runtime)；登录材料的读取、刷新和跨程序复用见[订阅登录凭据](codex.md#subscription-auth)。
 
 ## <a id="image-operations"></a>图片生成和编辑
 
