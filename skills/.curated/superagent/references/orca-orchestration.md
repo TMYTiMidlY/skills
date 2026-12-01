@@ -14,6 +14,23 @@
 
 按 `orchestration` 的观察与消息规则使用 `worker-show`、`worker-read`、`inbox` 和 `check --peek`。消费式 `check` 由收件会话执行。人工决策使用 `gate-create`、`gate-list`、`gate-resolve`，仓库测试和产物验收由执行任务的人完成。
 
+### <a id="codex-sandbox"></a>Codex 沙盒与回传
+
+省略覆盖项时，Codex CLI 读取该进程实际使用的 `CODEX_HOME/config.toml` 和适用的配置层，Orca 的终端启动参数可覆盖配置。原生 Codex Chat 按 Ask、Auto 或 Full Access 显式传入沙盒和审批设置；Own settings 模式让新线程读取配置，恢复线程可继承已保存的权限。派发前在目标会话核对有效权限。 [终端权限参数](https://github.com/stablyai/orca/blob/v1.4.283/src/shared/agent-launch/permissions/tui-agent-permissions.ts#L6-L24) · [Chat 权限映射](https://github.com/stablyai/orca/blob/v1.4.283/src/shared/agent-launch/permissions/codex-permission-policy.ts#L21-L47) · [Own settings 模式](https://github.com/stablyai/orca/blob/v1.4.283/src/main/codex/structured/launch/codex-structured-launch-resolution.ts#L220-L228)
+
+v1.4.283 的 `worker-start` 不提供单次派发的沙盒参数。需要自定义 CLI 权限时，可先用 `terminal create --command` 启动并核对实际进程，再以 `worker-start --terminal` 挂接已被 Orca 识别的会话，后续指令按正常编排消息发送。 [派发参数](https://github.com/stablyai/orca/blob/v1.4.283/src/cli/specs/orchestration-worker-specs.ts#L5-L54)
+
+| 沙盒探针 | 工作目录写入 | 工作区之外的报告目录写入 | Orca 本地 Unix socket | TCP 回环 |
+| --- | --- | --- | --- | --- |
+| `read-only`（`:read-only`） | `EROFS` | `EROFS` | `runtime_access_denied`（`EPERM`） | `EPERM` |
+| `workspace-write`（`:workspace`） | 成功 | `EROFS` | `runtime_access_denied`（`EPERM`） | `EPERM` |
+
+> 在 Linux 上用 Codex CLI 0.172.0 的 `codex sandbox` 内置权限配置与 Orca 1.4.283 实测，使用隔离的 Codex 配置根、匿名文件写入、临时回环监听器及只读的 `orca status --environment local --json`。外层对照的写入和连接均成功。同一 Unix socket 也用于 `orchestration send --type worker_done`，因此连接限制同样作用于这类回传。实测覆盖连接与沙盒策略，未试发结算消息。 [本地 RPC 传输](https://github.com/stablyai/orca/blob/v1.4.283/src/cli/runtime/connection/transport.ts#L50-L74) · [完成消息调用](https://github.com/stablyai/orca/blob/v1.4.283/src/cli/orchestration/messages/message-send-handler.ts#L137-L154)
+
+- **只读调研，结果走文本。** 读取允许访问的材料、输出文本且无需从沙盒内访问本地 RPC 的任务适用 `read-only`。监督任务可由已获授权且持有该 worker 身份的外层控制器收取文本、写报告并提交结算，派发前先验证这条回传路径。
+- **调研要落盘。** 可将独立报告目录设为可写工作区，或在目标 Codex 版本支持的权限配置中仅向报告目录开放写入。实测表明，将报告目录用作 `:workspace` 的工作目录，或在继承 `:read-only` 的权限配置中单独赋予报告目录写入权，均可写入报告，而 Orca RPC 仍会被拦截；实际效果以文件路径与有效写入根为准。若将整个仓库作为 `workspace-write` 根，该仓库通常也可写。
+- **worker 需要直接调 Orca。** 先在目标环境用同一沙盒和同一 CLI 预检 `status --environment local --json`。出现 `runtime_access_denied` 时，按当前授权采用可达本地 socket 的专用权限配置，或将回传交由有权访问 Orca 的外层控制器；补充磁盘可写目录无法解决本次所见的连接拒绝。需要保留强制只读时，可在隔离环境中以只读挂载保护被调研仓库，由获准的外层通道负责回传。 [Orca 权限拒绝诊断](https://github.com/stablyai/orca/blob/v1.4.283/src/cli/runtime/connection/runtime-access-denied.ts#L4-L28)
+
 ## <a id="reconciliation-and-cleanup"></a>请求对账与资源清理
 
 调用结果不明时，按 `orchestration` 的恢复参考用 `request-show` 和原请求 ID 对账；按回执指示用 `--retry-request` 重放。终端创建无回执时，按已登记的工作区和专用标签查找并核对身份。迁移前留下的适配器台账仍可用于查询原 Run、Dispatch、终端和请求。
