@@ -26,6 +26,15 @@ Google Antigravity 的终端 CLI（`agy`）与桌面版（Antigravity App / IDE�
 
 > `1.5.12` 实机核对了上述 help 旗标，读通 `agy models`。单轮和双向运行事件见 [Antigravity 非交互文档](https://antigravity.google/docs/cli/headless/)。
 
+### <a id="supported-integrations"></a>第三方界面与任务委派
+
+Google 在 2026-12-01 更新的补充条款第 6 条允许通过受支持的接口运行原版 Antigravity，也允许使用其受支持的扩展机制。现行 FAQ 明确允许从其他 harness 委派原版 CLI 的非交互任务，许可说明未区分个人套餐档位。 [Antigravity 补充条款第 6 条](https://antigravity.google/terms) · [现行 FAQ](https://antigravity.google/docs/faq#can-i-use-antigravity-cli-headless-mode-from-another-harness-or-share-accounts)
+
+- **ACP 界面**。第三方界面可通过 `agy acp` 建立会话，由原版 Antigravity 负责认证、模型通信和工具循环。 [Antigravity ACP 文档](https://antigravity.google/docs/cli/acp/)
+- **单账号任务委派**。外部 harness 可将任务交给原版 `agy -p`，由同一个获授权账号在 Antigravity 内完成，并返回任务结果。 [Antigravity 非交互文档](https://antigravity.google/docs/cli/headless/)
+- **凭据、推理和个人权益**。第 6 条禁止在官方运行时外直接消费 Antigravity OAuth 凭据或权益，禁止修改或绕过运行时，禁止把它当作外部 agent 循环的裸模型代理，也禁止跨用户共享、汇集或转售个人权益。需要让第三方 harness 直接调用 Gemini 模型时，可使用 Google AI Studio 或 Gemini Enterprise Agent Platform 的 API 凭据。 [Antigravity 补充条款第 6 条](https://antigravity.google/terms) · [第三方软件 FAQ](https://antigravity.google/docs/faq#can-i-use-third-party-software-such-as-claude-code-openclaw-or-opencode-with-my-antigravity-account)
+- **限额与切号**。同一任务收到 `429` 或触及额度时，按该账号的退避和额度恢复流程处理，禁止自动切另一账号续跑以规避限额。这是对反滥用和反绕过规则的落实。现行条款和 FAQ 未给出同一人多个独立账号或单账号并发的具体阈值。 [Antigravity 补充条款第 6 条](https://antigravity.google/terms) · [Google 通用服务条款](https://policies.google.com/terms?hl=en#toc-abuse)
+
 ## <a id="full-access"></a>权限体系与 full access 配置
 
 权限由**两套相互独立的系统**组成，都要设置才完全不问：
