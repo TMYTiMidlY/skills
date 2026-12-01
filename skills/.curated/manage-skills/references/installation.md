@@ -29,6 +29,20 @@
 
 维护调用沿用已安装、已选定的 skills，并补齐新发现工具所需的入口；按用户要求扩展或缩小范围。安装共享 skills 与通用主指令分别核对：请求两者时都完成，只请求其中一项时按该项执行。
 
+### <a id="project-and-bot-scope"></a>项目与 Bot 的技能作用域
+
+- 随单个项目演进的 skill 放在项目仓内按项目范围发现；Orca Bot 可关联同一执行主机上的该项目，直接复用其中的技能源码，关联结果作用于该 Bot 的会话。Orca 优先扫描项目的 `.agents/skills/`，未找到可用技能时再回退到 `.claude/skills/`；关联仅带入技能，项目指令、设置、插件和命令仍由在该项目中运行的会话加载。 [Orca 项目技能扫描](https://github.com/stablyai/orca/blob/v1.4.283/src/main/bots/bot-skill-projects.ts#L87-L100) · [关联与加载](https://github.com/stablyai/orca/blob/v1.4.283/src/main/bots/bot-skill-projects.ts#L174-L230)
+- Orca 1.4.283 的 Antigravity 接入不支持额外技能根的原生加载，关联技能通过会话中的路径索引按需读取 `SKILL.md`。需要项目的原生发现、规则或工具配置时，直接在该项目中启动对应 agent 并验收实际加载。 [Antigravity 启动配置](https://github.com/stablyai/orca/blob/v1.4.283/src/main/antigravity/antigravity-acp-launch-spec.ts#L94-L162) · [会话索引回退](https://github.com/stablyai/orca/blob/v1.4.283/src/main/acp/launch/acp-structured-launch-resolution.ts#L229-L259)
+- 归单个 Bot 所有、服务于运维或跨项目个人流程的 skill 放在该 Bot 自有目录 `~/.orca/bots/<folder>/skills/<name>/`。`skills/` 和其下的一级技能目录都须是真目录，`SKILL.md` 须为普通文件。Orca 会为支持的宿主补齐缺失的兼容链接。 [Bot 自有技能扫描](https://github.com/stablyai/orca/blob/v1.4.283/src/main/bots/bot-own-skills.ts#L26-L46) · [兼容链接](https://github.com/stablyai/orca/blob/v1.4.283/src/main/bots/bot-own-skills.ts#L101-L130)
+
+### <a id="portable-skill-links"></a>协作仓库的技能软链
+
+可提交的技能软链使用相对路径，且整条链接链、实际目标和技能依赖的文件均由同一仓库追踪。由于 Git 只保存链接的路径字符串，指向本机绝对路径或经相对路径越出仓库的软链一律留在本机。
+
+项目需要引用其他仓库的 skill 时，可由 Bot 关联其来源项目，或在本机项目的发现目录挂接完整技能目录。经授权配置本机挂接时，用 `git rev-parse --git-path info/exclude` 找到本地排除文件，仅排除该未跟踪的入口（如 `/.agents/skills/<name>`），再用 `git check-ignore -v -- <入口>` 验证。已经跟踪的路径须先处理其 Git 记录。
+
+跨机需要实际安装时，通过 Orca Share Bundle 或该技能的官方安装 CLI 分发，并在接收端选择工具支持的作用域。Orca Share Bundle 安装的是已发布的版本，持有未撤销链接的人都可查看和安装。 [Orca Share Bundle 与接收端作用域](https://github.com/stablyai/orca/blob/v1.4.283/docs/site/content/docs/cli/skills.mdx#L89-L102)
+
 ## <a id="skills-discovery"></a>Skills 目录与安装
 
 ### <a id="skill-ownership"></a>维护归属
@@ -42,6 +56,8 @@
 仓库维护的 skill 链接整个目录，保留其相对引用。已有同名安装时，先按[安装范围与差异处理](#installation-plan)确认当前归属。
 
 ### <a id="cli-managed-skills"></a>官方 CLI 安装与更新
+
+随 CLI 发行的技能交由对应 CLI 维护，直接使用其管理的实体目录，并将全局安装登记到 [`~/.agents/` 本地仓库](#agents-home-git)；需要项目作用域时，先核对该 CLI 支持的安装与更新目标。若项目需要复用官方技能并维护独立版本或本地补丁，可由仓库维护者独立同步上游并审查变更，再按[协作仓库的技能软链](#portable-skill-links)发布和引用。CLI 自管路径须指向其独立安装，避免 CLI 更新与仓库维护同时改动同一份文件。
 
 #### <a id="orca-managed-skills"></a>Orca
 
@@ -62,6 +78,8 @@ orca-ide skills update --skill orca-cli --skill orchestration --dry-run
 orca-ide skills update --skill orca-cli --skill orchestration
 ```
 
+在目标项目中运行 `skills install --local` 或 `skills update --local` 可改用项目作用域。更新仅处理 CLI 识别到的已有安装；若将共享安装的技能目录换成指向源码仓的软链，Orca 1.4.283 会将其视为其他来源，需要覆盖时可用 `install --force` 备份并替换入口。提交项目配置前，核对 CLI 生成的兼容链接是否符合[同仓相对路径规则](#portable-skill-links)。 [Orca 项目作用域](https://github.com/stablyai/orca/blob/v1.4.283/docs/site/content/docs/cli/skills.mdx#L53-L81) · [软链识别](https://github.com/stablyai/orca/blob/v1.4.283/src/main/skills/bundled-skill-install/bundled-skill-classification.ts#L75-L97)
+
 > 从本仓旧版迁移时，先记录共享入口及兼容链接的实际目标。按适用的删除规则移出已确认指向本仓的旧共享软链，再重新预演并安装。已有指向共享入口的兼容链接可继续使用。预演发现独立副本或改过的内容时，按[差异处理](#installation-plan)核对来源。
 
 #### <a id="lark-managed-skills"></a>飞书 / Lark
@@ -76,6 +94,8 @@ lark-cli update --check --json
 
 `suite` 将业务域放在 `lark-suite` 内部，宿主只需发现和链接这一项。`1.0.100` 的官方套件只有一个 `SKILL.md`，业务域使用 `GUIDE.md`，可避免递归发现重复入口。按业务域命名的指南更新时，宿主链接仍指向 `lark-suite`。迁移旧平铺布局后，核对宿主目录是否残留指向旧 `lark-*` 子技能的兼容链接，按[卸载与失效链接](#uninstall-repair)处理核实过的旧入口。后续使用 `lark-cli update` 同步，CLI 会沿用已登记的布局。 [官方发布](https://github.com/larksuite/cli/releases/tag/v1.0.100) · [布局选择和同步](https://github.com/larksuite/cli/blob/v1.0.100/internal/skillscheck/layout.go#L25-L81) · [递归发现修复](https://github.com/larksuite/cli/pull/2634)
 
+`lark-cli` 1.0.100 的 `update` 负责管理用户级安装，支持布局选择，但不提供项目路径或 `--local` 更新选项，各宿主通过兼容入口链接到 CLI 管理的实体目录。使用 npm 路线时，安装器可能替换 `lark-suite` 单项软链；若整个共享 skills 目录链接到源码仓，更新会直接写进该仓。 [更新参数](https://github.com/larksuite/cli/blob/v1.0.100/cmd/update/update.go#L96-L124) · [全局套件安装命令](https://github.com/larksuite/cli/blob/v1.0.100/internal/selfupdate/updater.go#L329-L377) · [发行包安装目标](https://github.com/larksuite/cli/blob/v1.0.100/internal/skillscheck/prepared.go#L120-L130)
+
 飞书还提供开源的 `larksuite/lark-openapi-mcp`。MCP 客户端可接入这个服务调用飞书开放平台的 API 工具，并通过 `-t` 选择单项工具或 preset 工具集。需要现成的业务工作流、命令和脚本指南时，可使用 `lark-cli` 与 `lark-suite`。两种接入的能力粒度和覆盖范围各有侧重。 [飞书 OpenAPI MCP](https://github.com/larksuite/lark-openapi-mcp/blob/21920354ec6e3966b52e89152620c5085e496b55/README_ZH.md#L13-L17) · [工具集配置](https://github.com/larksuite/lark-openapi-mcp/blob/21920354ec6e3966b52e89152620c5085e496b55/README_ZH.md#L150-L177)
 
 ### <a id="well-known-skills"></a>Well-known 归档分发
@@ -88,7 +108,7 @@ lark-cli update --check --json
 
 本机实际挂载了哪些私有技能仓库、克隆路径与认证入口属本机私有环境信息，统一记录在[本机补充](#local-instructions)（`~/.agents/AGENTS.local.md`）中，不写入公开仓库的 `README.md` 或 `grafted-skills.json`。
 
-先将选定 skill 安装到 `<target>/.agents/skills/<name>`。确认目标缺失后，示例命令为：
+先将选定 skill 安装到 `<target>/.agents/skills/<name>`。以下绝对路径示例用于本机用户级安装，项目级安装按[协作仓库的技能软链](#portable-skill-links)选择路径并确认目标缺失：
 
 ```bash
 mkdir -p "<target>/.agents/skills"
@@ -109,7 +129,7 @@ ln -s "<源 skill 目录的绝对路径>" "<target>/.agents/skills/<name>"
 | [Warp](https://docs.warp.dev/agents/capabilities/skills) | 是 | 是 |
 | [Windsurf / Cascade](https://docs.windsurf.com/windsurf/cascade/skills) | 是 | 是 |
 | [Roo Code](https://docs.roocode.com/features/skills) | 是 | 是 |
-| [Claude Code](https://code.claude.com/docs/en/skills#choose-where-skills-load) | 使用 `~/.claude/skills/` | 使用 `.claude/skills/` |
+| [Claude Code](https://code.claude.com/docs/en/skills#where-skills-live) | 使用 `~/.claude/skills/` | 使用 `.claude/skills/` |
 | [Antigravity](https://antigravity.google/docs/customization-discovery) | 使用 `~/.gemini/config/skills/` | 是 |
 
 > Google 于 2026-06-18 将 Gemini CLI 的免费个人及 Google AI Pro／Ultra 通道迁移至 Antigravity CLI（`agy`），Gemini Code Assist 企业许可与部分付费 API 用法仍见上游，详见 [Google 迁移公告](https://developers.googleblog.com/an-important-update-transitioning-gemini-cli-to-antigravity-cli/)。
@@ -135,7 +155,7 @@ Antigravity 链接到 `config/skills` 可保留工作区技能高于个人全局
 
 > Goose、Junie 的目录见 [`skills` CLI 的工具映射](https://github.com/vercel-labs/skills/blob/cc5fb50a1b3235bc30c330fa03471d5b2c69363b/src/agents.ts#L379-L431)，用于选择兼容安装位置。Hermes 使用专门的 skill 安装与外部目录机制，转由 `harness` skill 核对其当前行为。
 
-同名目录已存在时，先清点内容并处理差异，再决定整体链接或保留工具内的独立安装。相对链接按链接所在目录解析；不确定时使用绝对路径。项目级 Copilot CLI 使用 `.github/skills`、`.agents/skills` 或 `.claude/skills`，个人级 `~/.copilot/skills` 的路径不照搬为项目入口。
+同名目录已存在时，先清点内容并处理差异，再决定整体链接或保留工具内的独立安装。相对链接按链接所在目录解析。项目级 Copilot CLI 使用 `.github/skills`、`.agents/skills` 或 `.claude/skills`。
 
 Windows 在本地 NTFS 目录间链接整个 skill 目录时，可在已获准且 symlink 不可用的情况下使用 junction；文件入口仍按文件链接处理：
 
@@ -213,10 +233,11 @@ trigger: always_on
 
 ### <a id="agents-home-git"></a>`~/.agents/` 本地 Git 追踪
 
-将 `~/.agents/` 初始化为本机 Git 仓库，用于追踪本机配置变更（不要求推送远端；如需异地备份只使用私有仓库，不把含本机信息的目录推往公开仓库）：
+将 `~/.agents/` 维护为本机 Git 仓库，用 `README.md` 说明规则入口、技能来源和重新安装方式；需要异地备份时使用获准的私有仓库，并核对本机路径和私有信息的可见范围。
 
-- **追踪范围**。纳入 `AGENTS.local.md`、拆分出的本机补充文档等实体文件，同时追踪 `AGENTS.md` 和指向源码的 `skills/*` 软链接。Git 以文件模式 `120000` 保存软链接目标路径。对于[官方 CLI 自管的 skill](#cli-managed-skills)，记录安装方式和入口名，实体版本由 CLI 管理。
-- **核对 `.gitignore`**：每次安装或维护时检查 `~/.agents/.gitignore`，避免用宽泛白名单（如 `/*`）把 `AGENTS.md`、`AGENTS.local.md`、`skills/` 等需要追踪的实体或软链接挡在仓库之外。需要 `.gitignore` 时，仅使用轻量黑名单排除包管理器锁文件（如 `.skill-lock.json`）、缓存或临时文件。
+- 追踪 `README.md`、`AGENTS.local.md`、拆分出的本机文档、`AGENTS.md` 入口及仓库维护的技能软链。通过软链修改源码正文时，在实际源仓记录其变更。
+- 对[官方 CLI 自管的技能](#cli-managed-skills)，在 `.gitignore` 中精确排除其生成目录（如 `/skills/lark-suite/`、`/skills/orca-cli/` 和 `/skills/orchestration/`），并版本化一份轻量清单（如 `cli-managed-skills.json`），登记技能名、管理工具、实测版本、作用域、安装路径与更新命令；清单可关联到 `README.md` 中对应的更新命令，`README.md` 也注明各目录的管理归属。包管理器锁文件、缓存和临时文件按实际需要单独排除，保留应追踪的规则、清单与其他技能软链。
+- Agent 每次修改全局规则、链接布局或管理清单时，都应留下一条说明变更原因的本地 `git commit`，便于审计和回滚；提交前按现行 Git 授权核对变更与暂存区，获准后仅提交本次相关改动，未获授权时则报告待提交的变更。
 
 ### <a id="local-native-injection"></a>各 Harness 原生自动注入
 
@@ -260,7 +281,7 @@ trash-put "<target>/.agents/skills/<name>"
 ## <a id="validation"></a>验收与报告
 
 - 核对选定 skills 的目录链接、`SKILL.md` 可读性和相对引用；工具侧目录新建的非链接条目只留在该位置，检查真实落点后再判断是否属于仓库维护。
-- 核对 `~/.agents/` 是否已初始化为本地 Git 仓库，以及 `.gitignore` 是否放行 `AGENTS.md`、`AGENTS.local.md` 与 `skills/` 等软链和实体文件。
+- 用户级维护时，核对 [`~/.agents/` 的 Git、README 和清单](#agents-home-git)，确认规则、清单与仓库维护的链接均处于可跟踪状态且 CLI 生成目录已正确忽略；项目级维护时，核对[链接的可移植性](#portable-skill-links)。
 - 分别核对共享 skills、各实际配置根的主文件、override、本机补充原生注入软链与文件字节数（如 Antigravity 24,000 字节上限）。可用时用 harness 的原生目录或上下文查看功能确认发现结果；将入口已配置、主文件已注入、本机补充已自动注入或条件兜底读取分别报告。
 - 报告本次新增、修复、保持不变、存在冲突和跳过的项目。再次运行时重新探测，仅处理当前差异；已正确的入口保持原样。
 - 用户只要求说明安装方法时给出发现结果与操作方案；用户要求执行时完成授权范围内的安装和验证，再报告实际结果。

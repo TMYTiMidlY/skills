@@ -14,7 +14,7 @@ description: 创建、安装、维护、重构、审查或合并本地 skill，�
 1. 沿用用户已说明的 skills、用户级或项目级范围，以及实际仓库位置；只询问影响执行的关键缺口。
 2. 每次重新[探测已有 harness 与配置根](references/installation.md#environment-discovery)。未发现工具配置目录时跳过其兼容入口；用户明确要求初始化该工具时再创建。
 3. 核对现有链接、独立安装和主指令内容，按[差异处理规则](references/installation.md#installation-plan)决定新增、保持、修复或确认冲突；保留用户已有内容。
-4. 按[维护归属](references/installation.md#skill-ownership)选择安装方式。由官方 CLI 管理的 skill（如 Orca 的 `orca-cli`、`orchestration` 和飞书的 `lark-suite`）走[官方 CLI 安装与更新](references/installation.md#cli-managed-skills)。仓库维护的 skill 从[选定的技能源](references/installation.md#multiple-skill-sources)链入共享目录。分别核对共享 skills 和主指令的发现方式，只为授权范围内的工具补齐所需入口。
+4. 按[维护归属](references/installation.md#skill-ownership)选择安装方式：由官方 CLI 管理的 skill（如 Orca 的 `orca-cli`、`orchestration` 和飞书的 `lark-suite`）走[官方 CLI 安装与更新](references/installation.md#cli-managed-skills)，仓库维护的 skill 从[选定的技能源](references/installation.md#multiple-skill-sources)接入。项目和 Bot 按[技能作用域](references/installation.md#project-and-bot-scope)选定落点，并核对[协作仓库的软链](references/installation.md#portable-skill-links)能否随检出正常使用。分别核对 skills 和主指令的发现方式，只为授权范围内的工具补齐所需入口。
 5. 按[验收与报告](references/installation.md#validation)核对实际落点与可读性，并分别报告入口配置和真实加载结果。再次运行时只处理新发现的缺项与变化。
 
 ### <a id="instruction-installation"></a>通用指令与本机补充
@@ -23,7 +23,9 @@ description: 创建、安装、维护、重构、审查或合并本地 skill，�
 
 Antigravity CLI 将个人规则统一放在 `~/.gemini/config/` 下；共享同一 `config` 的多账号实例会自动复用主指令 `AGENTS.md`、可选的自定义 `GEMINI.md` 以及内联本机补充的 `rules/agents-local.md`。具体配置见 [Antigravity CLI 共享配置](references/installation.md#antigravity-instructions)，发现机制与预算边界由 `harness` skill 维护。
 
-本机补充统一保存为 `~/.agents/AGENTS.local.md` 普通文件，并将 `~/.agents/` 初始化为本地 Git 仓库追踪本机文件与已安装的软链（同时检查 `.gitignore`，避免误忽略 `AGENTS.md`、`AGENTS.local.md` 或 `skills/`）。支持额外全局规则入口的宿主通过其原生机制自动注入本机补充；仅支持单全局主入口的宿主（如 Codex）保持单一主入口，由主指令的条件兜底按需读取，详见[本机补充](references/installation.md#local-instructions)。
+本机补充统一保存为 `~/.agents/AGENTS.local.md` 普通文件。支持额外全局规则入口的宿主通过其原生机制自动注入本机补充；仅支持单全局主入口的宿主（如 Codex）由主指令按需读取，详见[本机补充](references/installation.md#local-instructions)。
+
+将 [`~/.agents/` 维护为本地 Git 仓库](references/installation.md#agents-home-git)，用 `README.md` 说明规则入口与技能管理方式；通过 `.gitignore` 排除官方 CLI 的安装产物，并追踪 `cli-managed-skills.json`。Agent 修改全局规则、软链或清单后，按当前 Git 授权记录本地提交。
 
 ### 卸载与失效链接
 
