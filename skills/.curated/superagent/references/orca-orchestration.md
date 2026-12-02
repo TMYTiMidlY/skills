@@ -30,6 +30,39 @@ v1.4.283 的 `worker-start` 不提供单次派发的沙盒参数。需要自定�
 
 由于默认 `read-only` 与 `workspace-write` 沙盒均会阻断 Orca 本地 Unix socket（即使单独放开报告目录写权限也不例外），强行给需要直接调用 `orca` CLI 回传或落盘报告的受监督 worker 叠加这类沙盒容易引发回传受阻等隐性风险，**常规 Orca 编排不推荐额外套用这类沙盒**。只读任务优先通过明确的任务边界约束、独立工作树或验收检查管控；若在特殊隔离场景确需启用沙盒，应先预检 `orca status --environment local --json` 确认通信可达，或改由外层控制器代管回传。 [Orca 权限拒绝诊断](https://github.com/stablyai/orca/blob/v1.4.283/src/cli/runtime/connection/runtime-access-denied.ts#L4-L28)
 
+## <a id="concurrent-receipts"></a>并发回执的投递与汇总
+
+### <a id="structured-mail-delivery"></a>结构化会话的逐条投递
+
+Orca `v1.4.283` 虽然能够从邮箱一次查出多封邮件，但自动投递时仍会逐封放入结构化会话队列，释放积压时同样逐条交接；该版本没有将积压回执自动合并为一轮的开关。 [邮件入队](https://github.com/stablyai/orca/blob/v1.4.283/src/main/runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-delivery.ts#L219-L252) · [队列选择](https://github.com/stablyai/orca/blob/v1.4.283/src/main/native-chat/agent-session-journal/journal-domain-submission-consume.ts#L95-L133)
+
+- **`queue` 模式。** 以该版本的 Antigravity ACP 为例，由于未启用活动轮的 `steer`，其 `steeringMode` 为 `queue`；自动交接必须等待当前 `session/prompt` 结束，随后每封邮件单独开启一轮，其余邮件依次排队等待。 [ACP 扩展启用条件](https://github.com/stablyai/orca/blob/v1.4.283/src/main/acp/session/start/acp-structured-handshake.ts#L301-L310) · [ACP 模式判定](https://github.com/stablyai/orca/blob/v1.4.283/src/main/acp/session/acp-structured-session-adapter.ts#L272-L286) · [会话投递条件](https://github.com/stablyai/orca/blob/v1.4.283/src/main/native-chat/agent-session-wire/delivery/structured-agent-session-queued-wiring.ts#L72-L87)
+- **`inject` 模式。** Codex App Server、Claude SDK 和 Pi RPC 支持将邮件逐条注入活动轮，因此同一轮可能收到多封邮件；但当会话空闲时，首封邮件就会触发新一轮，且释放积压时同样没有自动合批窗口。 [Codex 轮次选择](https://github.com/stablyai/orca/blob/v1.4.283/src/main/codex/structured/turns/codex-structured-turn-start.ts#L26-L55) · [Claude 输入派发](https://github.com/stablyai/orca/blob/v1.4.283/src/main/claude/structured/dispatch/claude-structured-dispatch.ts#L177-L206) · [Pi RPC 输入模式](https://github.com/stablyai/orca/blob/v1.4.283/src/main/pi/rpc/rpc-turns.ts#L69-L77)
+
+长轮次会让等待中的回执持续积压，逐封开启新轮也会增加协调开销；同时，长上下文里反复出现相同格式的回执，还可能增加模型复读或仿写回执的风险。因此，**验收应以真实的编排账、关联 Bot Item 和磁盘上的交付报告为准**，模型正文里的回执复述不能作为结算证据：核对时从 `orchestration inbox` 查看原始回执，用 `task-list` 和 `worker-show` 核对 Task 与 Dispatch 的状态，有关联 Item 时用 `bot item show` 核验，再打开交付报告核实产物。见[长会话角色与状态恢复](collaboration.md#role-and-state-recovery)。
+
+### <a id="wave-coordinator"></a>波次负责人
+
+当大量同类子任务原本都会直接向同一主协调者或主 Bot 回报，且上层只需验收波次总结果时，可为这组子任务指定一名**波次负责人（Wave Coordinator）**。主协调者将整波作为一项受监督任务派发，由波次负责人持有子 Run，并登记子任务清单、收口条件、截止时间和报告索引；派发前须核对实际配置允许的嵌套深度，以及执行账号的准入与容量。见[账号、权限与派发](#dispatch-and-resume)和[任务归属与结果回传](collaboration.md#ownership-and-notices)。
+
+派发时应约定哪些阻塞、审批、失败和超时情况需要即时上报，并明确接收方。需要人工决策时可用 `gate-create` 挂起相应任务，但 Gate 只管理决策阻塞，回执仍按原有路径投递；发生超时时应先查看 Dispatch 的实际状态，仍在途的任务继续记为未结。 [Orca 决策门禁](https://github.com/stablyai/orca/blob/v1.4.283/src/cli/specs/orchestration-gate-specs.ts#L4-L19)
+
+波次负责人应逐项核验子任务的真实 `worker_done`、编排账和报告；若有子任务无法发回回执、经由编排恢复流程结算，则按实际状态列为例外。待全部子任务收口后，波次负责人使用自己的 Task 和 Dispatch 向上层发送**一封波次总 `worker_done`**，列明结果、例外和报告索引。各子任务的正式回执仍在子 Run 内逐项结算，采用波次组织只是减少流入主会话的常规完成回执。 [Run 与任务协调](https://github.com/stablyai/orca/blob/v1.4.283/skill-guides/orchestration/references/coordinator-loop.md#L3-L21) · [`worker_done` 结算规则](https://github.com/stablyai/orca/blob/v1.4.283/src/cli/specs/orchestration.ts#L69-L73)
+
+### <a id="active-turn-check"></a>活跃轮次内批量领取回执
+
+当协调者已经处于工作轮次中，例如正在收口波次或盘点阶段进展时，可由拥有 Run 的协调者执行 `orca orchestration check --format --json`；若同时拥有多个 Run，则用 `--run <run_id>` 指定要盘点的 Run。消费式 `check` 一次最多按 FIFO 领取 50 封未读积压邮件，并在返回时将其标为已处理，从而把整批工具结果留在当前轮次内集中核对；不过实际取到多少封，仍取决于当时的积压情况和自动投递进度。 [CLI 读取语义](https://github.com/stablyai/orca/blob/v1.4.283/src/cli/specs/orchestration.ts#L80-L113) · [领取上限](https://github.com/stablyai/orca/blob/v1.4.283/src/main/runtime/orchestration/db/messages/mailbox-routing-page.ts#L1-L4)
+
+对于已经进入会话队列的邮件，`check-mail-reconciliation.ts` 会负责后续协调：若邮件已由 `check` 消费且等待卡尚未交接，系统会撤下可安全撤销的卡片，避免后续为同一封邮件再次唤醒；至于已经交接的项目，则会沿原确认路径结算，而领取前就已经启动的轮次仍会按原路径继续运行。 [撤卡与交接对账](https://github.com/stablyai/orca/blob/v1.4.283/src/main/runtime/rpc/methods/orchestration/messaging/check-mail-reconciliation.ts#L89-L204)
+
+需要注意的是，该命令不提供“等凑满 N 封再醒”的选项：`--wait` 只要命中条件就会返回，消费式读取中的 `--types` 也只用于限定 `--wait` 的唤醒条件，返回的依然是整批 FIFO 邮件。外围监控和只读巡检应统一使用 `--peek`（也可搭配 `--wait`），严禁代协调者消费邮件或用 `--ack` 确认；而在收件会话空闲时，直接沿用 Orca 的原生唤醒即可，无需另起轮询。 [等待、筛选与消费规则](https://github.com/stablyai/orca/blob/v1.4.283/src/cli/specs/orchestration.ts#L105-L113)
+
+### <a id="receipt-notifications"></a>进度记录与终态回执
+
+常规进度用 `task-update --note` 记录，较长材料写入任务交付目录；`--note` 只记录活动 Dispatch 的进展，既不改变任务状态，也不会唤醒协调者。相应地，会唤醒收件人的 `orchestration send` 应留给真正需要处理的消息，避免用 `send --type status` 逐阶段汇报。 [被动进度标记](https://github.com/stablyai/orca/blob/v1.4.283/src/cli/specs/orchestration.ts#L170-L191)
+
+正式监督任务仍以 `worker_done` 结算：每个 worker 仅在当前 Dispatch 真正结算时发送一次，写清完成了什么、关键结果和剩余事项，有落盘交付时附上实际报告路径。已经闭环归档的事项不要重复补发；若发送结果不明，则按[请求对账与资源清理](#reconciliation-and-cleanup)恢复原请求。 [完成消息语义](https://github.com/stablyai/orca/blob/v1.4.283/src/cli/specs/orchestration.ts#L61-L74)
+
 ## <a id="reconciliation-and-cleanup"></a>请求对账与资源清理
 
 调用结果不明时，按 `orchestration` 的恢复参考用 `request-show` 和原请求 ID 对账；按回执指示用 `--retry-request` 重放。终端创建无回执时，按已登记的工作区和专用标签查找并核对身份。迁移前留下的适配器台账仍可用于查询原 Run、Dispatch、终端和请求。

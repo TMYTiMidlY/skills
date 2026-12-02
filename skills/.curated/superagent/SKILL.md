@@ -19,6 +19,8 @@ description: 仅当用户明确指定当前会话作为 superagent 协作前台�
 
 无写冲突的独立任务，在执行宿主和账号容量允许时并行派发；共享资源和同一线程按单写者安排。见[并发容量与单写者边界](references/collaboration.md#parallel-dispatch)。
 
+在 Orca 中并行执行大量同类任务时，按[并发回执的投递与汇总](references/orca-orchestration.md#concurrent-receipts)安排波次、集中处理积压回执，并减少额外唤醒。
+
 有目标仓库且宿主支持时，将执行者的工作目录设为仓库或 worktree 根目录。涉及项目或专项流程的任务，提醒执行者查阅项目 `AGENTS.md` 和适用的 skill。已知适用的专项 skill 直接点名即可。执行者按规范在授权内完成全部交付，核对必需的台账、关联产物和验收记录，并回传证据与待决事项。
 
 ## <a id="collaboration"></a>协作前台
