@@ -11,6 +11,7 @@
 1. 在已有 Run 中用 `orchestration worker-start` 交付授权范围、工作区和完成标准。需要新目标或任务图时，按 `orchestration` 的协调者流程使用 `run-create`。检查 `--json` 回执的阶段和任务状态，再按原生唤醒与收件流程继续。
 2. 指定 Codex 账号时，读 `harness` skill 的 Orca 账号派发说明。用宿主已有的账号解析器和包装器，如 `codex-home-resolve <alias>` 与绝对包装器路径。需要专用终端时以 `terminal create --command` 启动，在执行宿主核对实际 Codex 进程的 `CODEX_HOME` 与工作目录，核对 `/status` 的线程和授权权限，再用 `worker-start --terminal`。v1.4.283 的单次启动没有 `--account`，指定账号由进程级包装器固定。
 3. 有活跃写者时在原线程推进，按 `orchestration send` 的地址语义选择收件方。需要保持账号和已核对的活跃终端时使用精确终端地址。按 Dispatch 发送可能重新打开会话或启动后续 Task，应核对回执。恢复已释放的旧线程时，先确认原写者与写锁、goal 和队列，再以同一账号带明确的授权权限恢复，验证线程 ID 和有效权限后派发。历史 `read-only` 可能随线程续跑继承。
+4. Bot 派工选工作区与层级时遵循 `harness` skill 的 Orca 工作区约定：需要本地改代码、开分支或开 PR 时用 `--worktree new-child --repo <项目>`（大仓错峰建树）；只读研究、审阅、报告落盘或远端编译等零改仓短工指向已有项目工作树（`--worktree id:<repoId>::<path>` 或 `path:<abs>`），挂入粗粒度波次 Item 并配 `--task-title`；仅真正需要多轮独立跟进的子协调流才用 `--chat new`；不要在 Bot Home 中对短工使用 `--worktree current`，以免污染 Side Chat 列表。
 
 按 `orchestration` 的观察与消息规则使用 `worker-show`、`worker-read`、`inbox` 和 `check --peek`。消费式 `check` 由收件会话执行。人工决策使用 `gate-create`、`gate-list`、`gate-resolve`，仓库测试和产物验收由执行任务的人完成。
 
