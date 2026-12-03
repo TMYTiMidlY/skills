@@ -145,6 +145,19 @@ done
 
 > 风险边界：现有本地证据虽不能单独证明官方客户端正常的每小时 OAuth 刷新会延长申诉复核或直接触发封禁，但残留连接会打破“申诉期间完全静默”的预期；公开社区已有账号在申诉解封数日内因后台仍挂着残留 OAuth 进程而再次被停用的自报案例（见[开发者论坛 #198514](https://discuss.ai.google.dev/t/198514/1) 与 [Hacker News 讨论](https://news.ycombinator.com/item?id=50474230)），而官方申诉表单已明确告知解封后再次违规将导致永久封禁（permanent suspension）。
 
+### <a id="acp-oauth-refresh-and-resume"></a>ACP 会话的 OAuth 刷新与恢复
+
+Linux 上实测 `agy 1.5.22` 的长驻 ACP 会话反复回复 `⚠ Authentication expired. Please log back in.`。同机新开的同账号进程读到共享 keyring 的可用凭据并正常生成，旧 ACP 仍沿用启动时加载的登录态，没有热重载外部写回。在 Orca `v1.4.283`，生成期告警可作为普通回复落盘且 `lastTurn.outcome` 仍为 `success`。周期投递或手动重试会推迟空闲回收。 [Orca 通知处理](https://github.com/stablyai/orca/blob/v1.4.283/src/main/acp/acp-dialects/antigravity-dialect.ts#L258-L273) · [空闲回收](https://github.com/stablyai/orca/blob/v1.4.283/src/main/native-chat/agent-session-wire/termination/structured-agent-session-idle-sweep.ts#L165-L197)
+
+1. **对齐进程与日志。** 用 `/proc/<pid>/fd` 定位驻留 TUI 的 `cli-*.log` 和 ACP 的 `acp-server-*.log`。同秒启动的进程可能共写同一 inode，此时核对 `/proc/<pid>/fdinfo/<fd>` 的独立偏移、打开标志与连续刷新行所在的字节区间。
+2. **核对共享登录。** 用 Secret Service `SearchItems` 匹配 `service=gemini`、`username=antigravity`，只读条目的 `Modified` 属性。将其与 `browser.go` 刷新成功的时间及纳秒级到期值、新进程 `keyring.go` 读取的到期值交叉核对，可追溯哪次刷新写入了共享条目。日志中的 `browser.go` `invalid_grant` 是 OAuth 交换拒绝，`cache.go` 则记录后台缓存刷新或重试。
+
+   > 归因边界：Google 拒绝刷新授权的远端原因需要服务端证据。单凭这些日志无法确认是否发生了 refresh token 轮换或撤销。
+
+3. **核对地区拒绝。** 带地区文案的应用 HTTP `403` 需核对失败请求的目的域、实际代理策略链和出口。固定节点的同一公网 IP 实测可被 Google 判为受限地区，Cloudflare 同时给出另一地区。用同一出口的 Google 匿名页面做地理对照，再结合策略链判断是否发生切组。
+
+新进程已能生成时，恢复范围可限于单个旧 ACP 子进程。优先由宿主回收空闲子进程。需要定点处理时，获授权后再次核对会话租约、PID 与启动时间，确认没有在途回合、待投递消息或未结派发，再向该子进程发送 `SIGTERM`。待宿主记录退出并清理租约后，在原会话触发 `session/resume`，核对原 provider conversation ID 和真实模型正文，并在下一次预期续期窗口核对刷新成功、更新后的到期值及跨点后的生成。保存工作后正常退出闲置的跨日 TUI，可减少共享 keyring 的并发刷新与写入。 [Orca 的空闲子进程回收](https://github.com/stablyai/orca/blob/v1.4.283/src/main/runtime/rpc/methods/accounts/antigravity-chat-backend.ts#L124-L146) · [原会话恢复握手](https://github.com/stablyai/orca/blob/v1.4.283/src/main/acp/session/start/acp-structured-handshake.ts#L115-L156)
+
 ## <a id="family-quota-and-appeal-workflow"></a>家庭组共享配额与确认式申诉流程
 
 ### <a id="family-group-shared-quota-and-membership"></a>家庭组配额池共享机制与退组取舍
