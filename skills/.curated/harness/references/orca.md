@@ -303,6 +303,35 @@ Bot 默认通过 `orca orchestration worker-start --worktree new-child --repo <�
 
 两者共用同一套 Orchestration Run、Task、Dispatch 和 Worker 调度。 [派工目标解析](https://github.com/stablyai/orca/blob/v1.4.283/src/main/runtime/rpc/methods/orchestration/worker/start/placement/worker-worktree-creation.ts#L35-L82) · [Bot 记忆、卡片和结果规则](https://github.com/stablyai/orca/blob/v1.4.283/src/main/bots/bot-preamble.ts#L50-L60) · [编排决策门](https://github.com/stablyai/orca/blob/v1.4.283/src/main/runtime/orchestration/db/decision-gates/decision-gate-store.ts#L56-L128)
 
+### <a id="project-worktree-config"></a>Project 注册、工作树初始化与仓库设置
+
+**Git Project 与 Folder Workspace 的边界。** 将代码仓注册为 Git 类型的 Project 后，Orca 才能为其托管隔离的 `git worktree` 生命周期：Bot 与编排可通过 `orca orchestration worker-start --worktree new-child --repo <项目>`（或 `new-top-level`）按基准分支切出独立目录，自动执行初始化配置，并提供内置 diff、PR 关联、按工作树休眠与清理。未注册或以普通文件夹（Folder Workspace）打开的目录仍可在终端与会话中执行 Git 命令，但不具备托管工作树能力：`--repo` 只解析已注册的 Git 仓库，Folder Workspace 不会新建 Git checkout 或执行 `orca.yaml` / `.worktreeinclude` 规则；同一目录内并行运行多个写文件 Agent 时容易互相覆盖未提交改动与索引。父文件夹包含多个独立 Git 子仓且仅以文件夹打开时，需高频多分支并行开发的子仓应单独注册为 Git Project（可归入 Project Group）；只读调研或低频单分支仓库按需保留未注册或文件夹模式即可，避免侧栏冗余。
+
+> [工作树模型与多仓分组](https://github.com/stablyai/orca/blob/v1.4.283/docs/site/content/docs/model/worktrees.mdx#L8-L24)、[文件夹工作区限制](https://github.com/stablyai/orca/blob/v1.4.283/docs/site/content/docs/model/orca-yaml.mdx#L6-L9)、[Folder Workspace 派工需指定目标仓](https://github.com/stablyai/orca/blob/v1.4.283/src/main/runtime/rpc/methods/orchestration/worker/start/placement/worker-worktree-creation.ts#L52-L66)。
+
+**新建本地 Git worktree 的忽略路径复用与初始化。** 新建的 worktree 为干净检出，主工作树中被 `.gitignore` 忽略的缓存、依赖和本地配置默认不会随检出出现。Orca 按 **Settings 共享路径 → `orca.yaml` 共享目录 → `.worktreeinclude` 复制** 的顺序补齐（仅作用于新建本地 Git worktree，复用已有 worktree 不重跑，前面已共享的路径不再重复复制）：
+
+| 机制 | 存放位置与归属 | 作用对象 | 在新 worktree 中的形态 | 适用场景 |
+| --- | --- | --- | --- | --- |
+| `Settings → Repository → Worktree Shared Paths` | 本机个人设置（不入 Git） | 主工作树中已存在的文件或目录 | macOS APFS 优先写时复制 clone，其余系统（含 Linux）创建符号链接 | 仅当前机器需要复用的本地路径 |
+| `orca.yaml` 的 `worktree.sharedDirectories` | 仓库根 `orca.yaml`（入 Git 共享） | 主工作树中已存在且被 `.gitignore` 忽略的**目录** | 始终创建软链接指向主工作树（Windows 优先目录联接），编辑直接影响源目录 | 可共享的大体积缓存或依赖目录（如 `.cache`） |
+| `.worktreeinclude` | 仓库根纯文本（入 Git 共享，每行一个字面相对路径，跳过 `*`/`?` 与 `!`） | 主工作树中已存在且被 `.gitignore` 忽略的文件或目录 | 始终复制独立私有副本（APFS 优先 clone，不退化为软链接），单次上限 2 GiB 与 50,000 项 | 各工作树需独立修改的 `.env`、局部编辑器配置 |
+
+`orca.yaml` 同时支持声明新建与归档流程：`scripts.setup` 在新建后的 Setup 终端执行（Linux/macOS 使用 Bash `set -e`，注入 `ORCA_ROOT_PATH`、`ORCA_WORKTREE_PATH`、`ORCA_WORKSPACE_NAME`），`scripts.archive` 在移除前以工作树为当前目录执行（CLI 需加 `--run-hooks`）；`setupAgentStartupPolicy` 可选 `start-immediately`（默认并发启动）或 `wait-for-setup`（等待安装成功后启动 Agent）；`defaultTabs` 定义初始终端标签页（桌面创建框中首个标签页留给启动 Agent，其预设 `command` 不会运行）；`issueCommand` 供关联 Issue 使用（本地 `.orca/issue-command` 优先级更高）；`environmentRecipes` 声明按工作区拉起的临时隔离环境。
+
+读取来源因配置项而异：`scripts.setup`、`setupAgentStartupPolicy` 与 `defaultTabs` 读自**新 worktree 检出分支**的 `orca.yaml`；`worktree.sharedDirectories`、`.worktreeinclude`（及源文件）与 `scripts.archive` 读自**主工作树（primary checkout）**，因此在功能分支改动的忽略文件规则须合回主工作树后才会对后续新建工作树生效。`orca.yaml` 存在任意语法错误或重复键名时会整份被拒；仓库共享脚本受 Orca 信任审批门禁保护，分支脚本变动后须重新批准才会执行，而在本机设置里编写的本地脚本按本人配置直接生效。
+
+> [配置键、读取来源、共享与复制预算](https://github.com/stablyai/orca/blob/v1.4.283/docs/site/content/docs/model/orca-yaml.mdx#L32-L143)、[工作树忽略路径机制](https://github.com/stablyai/orca/blob/v1.4.283/docs/site/content/docs/model/worktrees.mdx#L38-L50)。
+
+**图形界面仓库设置（`Settings → Repository`）。** 打开设置进入目标项目页后，可按仓库调整：
+
+1. **基础与工作树**：配置默认基础分支（base ref）、新工作树存放目录、侧栏图标与徽章颜色。
+2. **脚本与命令源（Command source & `orca.yaml`）**：选择 setup 运行策略（默认运行 / 询问 / 默认跳过，对应 CLI `--setup inherit`），添加仅保存于本机的 setup / archive 脚本，并在 `orca.yaml only`、`Local only` 与 `Run both`（先 `orca.yaml` 再本地）间指定来源；未显式选择时，非空本地脚本优先于 `orca.yaml`。
+3. **工作树共享路径（Worktree Shared Paths）**：直接添加主工作树相对路径，无需修改仓库文件即可在新工作树自动链接。
+4. **同页项目级覆盖**：按项目开关已装 MCP 服务器、绑定专用 `gh` 账号、指定内置浏览器配置文件以及源代码控制 AI / 格式化规则。
+
+> [仓库设置项说明](https://github.com/stablyai/orca/blob/v1.4.283/docs/site/content/docs/settings.mdx#L156-L163)、[脚本运行策略与命令源](https://github.com/stablyai/orca/blob/v1.4.283/docs/site/content/docs/model/orca-yaml.mdx#L75-L88)。
+
 ### <a id="item-task-dispatch"></a>Item、Task 与 Worker 的流转
 
 一张 Item 可以链接多个并行 Worker 的 Dispatch。每项可并行的工作单独建立 Task，同一个 Task 同一时刻只允许一个活跃 Dispatch；重试时保留原 Task，并创建新的 Dispatch。向已完成且可续做的 Worker 发送后续要求时，Orca 会创建后续 Task，并尽量复用原会话。大批量并行扇出时，应按主题或波次聚合为粗粒度 Item（一卡多 Dispatch，避免按单个短工 1:1 建卡膨胀），并将 `--chat new` 留给真正需要多轮独立跟进的子协调 Side Chat。 [Task 启动检查](https://github.com/stablyai/orca/blob/v1.4.283/src/main/runtime/orchestration/db/tasks/task-start-claim.ts#L18-L120) · [Worker 续做](https://github.com/stablyai/orca/blob/v1.4.283/src/main/runtime/rpc/methods/orchestration/messaging/worker-follow-up.ts#L157-L219)
@@ -427,6 +456,6 @@ v1.4.283 的 CLI 与源码目录均列出 11 个指南。
 | `D/profiles/<id>/profile-state.db` | SQLite 持久化用户全局设置、UI、工作区、Bot 定义和 Automation 规则及运行记录。旧 `orca-data.json` 用于迁移、导出或恢复。 | [持久化状态类型](https://github.com/stablyai/orca/blob/v1.4.283/src/shared/orca-profiles/persisted-state-types.ts#L63-L144)、[数据库结构](https://github.com/stablyai/orca/blob/v1.4.283/src/main/persistence/profile-state/database/profile-state-database-schema.ts#L8-L63)、[旧 JSON](https://github.com/stablyai/orca/blob/v1.4.283/src/main/persistence/profile-state/legacy-json/README.md#L1-L44) |
 | Bot Home | 标准布局为 `~/.orca/bots/<folder>/`，隔离数据根用 `D/bots/<folder>/`。`SOUL.md` 定义角色，`MEMORY.md` 和 `memory/` 保存记忆，`AGENTS.md`、`CLAUDE.md` 与 `bot.json` 由 Orca 生成。`skills/` 放 Bot 自有 skills，`.orca/bot-tools.json` 配置 Bot 的 MCP 工具。 | [Bot Home 路径](https://github.com/stablyai/orca/blob/v1.4.283/src/main/bots/bot-home.ts#L93-L125)、[生成的 Bot 文件](https://github.com/stablyai/orca/blob/v1.4.283/src/main/bots/bot-home.ts#L149-L202)、[Bot 工具文件](https://github.com/stablyai/orca/blob/v1.4.283/src/main/bots/bot-tools-path.ts#L6-L18) |
 | Bot 与 Automation 事件 | 可由手动 Chat、定时规则或外部事件驱动。原生事件源包括 Slack、GitHub、Linear、Webhook、Gmail、Calendar，按执行宿主的连接器、账号及云能力启用。原生注册表暂无 Telegram、Discord 或飞书。 | [Automation 定义](https://github.com/stablyai/orca/blob/v1.4.283/src/shared/automations/automation-definition.ts#L19-L120)、[事件源注册表](https://github.com/stablyai/orca/blob/v1.4.283/src/shared/bot-event-sources.ts#L20-L153) |
-| 项目级配置 | 仓库根的 `orca.yaml` 是项目配置入口，可设 worktree 的初始化、归档、共享目录和默认标签页等。入口按 YAML 解析，仓库根的 `orca.json` 不在此查找范围。用 `.worktreeinclude` 列出需带入工作树的忽略文件或目录，`.orca/issue-command` 提供本地 issue 命令覆盖。`environmentRecipes` 可按工作区拉起临时隔离环境，排障先用 `vm recipe doctor`，进入环境后再用 `vm env doctor`。 | [项目 YAML 与文件约定](https://github.com/stablyai/orca/blob/v1.4.283/docs/site/content/docs/model/orca-yaml.mdx#L32-L151)、[本地 issue 命令优先级](https://github.com/stablyai/orca/blob/v1.4.283/src/main/workspace-hooks/issue-command-file.ts#L126-L143) |
+| 项目级配置 | 仓库根的 `orca.yaml`、`.worktreeinclude` 与 `Settings → Repository` 控制工作树初始化、归档、共享目录、默认标签页与命令源（详述见[Project 注册、工作树初始化与仓库设置](#project-worktree-config)）。入口按 YAML 解析，仓库根的 `orca.json` 不在此查找范围；`.orca/issue-command` 提供本地 issue 命令覆盖；`environmentRecipes` 可按工作区拉起临时隔离环境，排障先用 `vm recipe doctor`，进入环境后再用 `vm env doctor`。 | [项目 YAML 与文件约定](https://github.com/stablyai/orca/blob/v1.4.283/docs/site/content/docs/model/orca-yaml.mdx#L32-L151)、[本地 issue 命令优先级](https://github.com/stablyai/orca/blob/v1.4.283/src/main/workspace-hooks/issue-command-file.ts#L126-L143) |
 | `D/orca-devices.json` 与 `D/orca-e2ee-keypair.json` | 分别存配对设备登记和主机端到端加密密钥。两者及其备份均按凭据保护，Unix 文件应仅属主可读写。需要保留现有配对的迁移应成组处理。 | [设备登记文件](https://github.com/stablyai/orca/blob/v1.4.283/src/main/runtime/rpc/server/pairing/mobile-pairing-files.ts#L1-L9)、[主机密钥文件](https://github.com/stablyai/orca/blob/v1.4.283/src/shared/remote-runtime/host-store/runtime-e2ee-keypair-file.ts#L1-L12)、[安全文件权限](https://github.com/stablyai/orca/blob/v1.4.283/src/shared/secure-storage/secure-file.ts#L107-L145) |
 | `~/.orca/` | 除默认 Bot Home，还存桌面快捷键 `keybindings.json` 和 `orcad-secret-store-<machine-hash>.json` 等密封密钥文件。迁移数据根时也要单独检查这些位置。 | [快捷键路径](https://github.com/stablyai/orca/blob/v1.4.283/src/main/keybindings/keybinding-file.ts#L27-L31)、[密封密钥路径](https://github.com/stablyai/orca/blob/v1.4.283/src/main/orcad/credentials/orcad-secret-key-record.ts#L87-L96) |
