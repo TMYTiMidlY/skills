@@ -10,7 +10,7 @@
 | --- | --- |
 | `manage-skills` | 创建、安装、维护、重构、审查和合并本地 skills；探测已有 harness，安装或修复 skills 与 AGENTS.md 等指令入口 |
 | `harness` | Coding agent 的 runtime（harness）与调用接口：单个 agent 的运行循环、配置、工具注入、权限、会话及 CLI / SDK / JSON-RPC 接入；含 Agent Skills 规范与跨 harness 加载差异 |
-| `superagent` | 用户明确指定的持续协作前台，原样转达目标，按能力委派工程、文稿和视觉任务，协调资源、核对回执并转述结果 |
+| `superagent` | 常驻规则启用、owner 当轮指定启用或配置长期规则的协作前台：原样转达目标，按模型强项异步派发工程、文稿和视觉任务，跟进进度并按证据验收交付 |
 | `tool` | 单项 Agent tool 的执行契约：schema、权限与副作用、结果与生命周期及 CLI / API / MCP adapter；runtime 接入归 harness，多任务统筹归 superagent |
 | `git` | Git/jj 提交与历史、隔离工作区、受限网络获取、发版 CI 与 forge/静态站 |
 | `software` | 本地软件、CLI 与自托管服务：终端和包管理工具、数据库、对象存储、Docker/PaaS、科大云盘（Seafile）、群晖 NAS（DSM/WireGuard）、文档处理与 Windows/WSL/macOS/HarmonyOS 环境排障 |
