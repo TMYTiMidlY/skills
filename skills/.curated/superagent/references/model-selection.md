@@ -27,6 +27,8 @@
 - **GPT-6.2-Sol（`xhigh`）**：承担工程主线工作，涵盖阅读真实源码与配置历史、精准收集实验或运行数据、编写与重构核心复杂逻辑、严格代码与文档事实审阅、疑难故障根因定位，以及在 Orca 中担任专职超时巡检复查员（见 [专职超时复查](orca.md#timeout-review)）。涉及共享凭据与写回、内核或容器沙箱边界、首次打通跨轮外部授权等高风险任务时，固定优先派给 Sol。
 - **GPT-6.2-Astra（`xhigh`）**：在 owner 明确指定时启用；当任务属于尚无既定框架的开放式探索、抽象层面的架构取舍推演，或需要脱离原实现者上下文做独立重评时，也可主动选用 Astra 与主线工程形成对照。常规落地实现与确定性核查仍默认使用 Sol。
 
+> `xhigh` 是推理强度。CLI 用 `service_tier = "default"` 选择标准服务档位。以 Sol 为例，`fast` 和 `ultrafast` 分别按标准档的 2 倍和 6 倍消耗 Codex 订阅内额度。ChatGPT 订阅的 API 赠金可用于关联组织直接请求 `POST /v1/responses`，Codex API Key 登录受赠金限制。档位映射、付费倍率和报错说明见 `harness` skill 的 Codex 运行时文档。
+
 ## <a id="gemini-carbon-neon"></a>Gemini 4 Carbon / Neon
 
 两款模型负责表达审美与多模态视觉任务（模型定位见 [Google Gemini 4 Neon 公告](https://blog.google/innovation-and-ai/models-and-research/gemini-models/introducing-gemini-4-neon/) 与 [Antigravity 模型说明](https://antigravity.google/docs/models/)）：

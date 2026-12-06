@@ -756,7 +756,7 @@ Do not write directly in the home directory unless the user explicitly asks.
 
 ## <a id="usage-accounting"></a>用量与额度
 
-Codex 的账号 token 活动图、剩余额度窗口和各客户端的本地会话统计是不同读数。本节以 `codex-cli 0.153.4` 为基线；DSH 输入区的轮／步数、计时、缓存和输入输出口径见 [DSH 会话统计条](dsh.md#session-statistics)。
+Codex 的账号 token 活动图、剩余额度窗口、请求服务档位和本地会话统计各有自己的口径。活动图和额度窗口以 `codex-cli 0.153.4` 为基线，服务档位的客户端行为按 `0.172.0` 核对。DSH 输入区的轮／步数、计时、缓存和输入输出口径见 [DSH 会话统计条](dsh.md#session-statistics)。
 
 ### <a id="usage-profile"></a>账号活动图
 
@@ -781,6 +781,27 @@ Codex 的账号 token 活动图、剩余额度窗口和各客户端的本地会�
 **第三方调用是否完整显示在 `/usage` 活动图中，公开客户端源码不足以确定。** 使用相同后端和账号不能证明每笔都被收录；活动图未显示或尚未更新，也不能当作请求不消耗订阅额度的证据。
 
 > 源码：[Codex 读取云端 profile](https://github.com/openai/codex/blob/rust-v0.153.4/codex-rs/backend-client/src/client.rs#L351-L363)。客户端只取得聚合结果，未给出服务端的入账、去重和第三方覆盖规则，因此不能将 `/usage` 概括为“只统计官方客户端”，也不能保证它完整覆盖所有第三方调用。
+
+### <a id="service-tier"></a>`service_tier` 服务档位与扣额倍率
+
+`service_tier` 选择请求的服务档位，影响生成速度和额度消耗或计费。Codex CLI 可在 `$CODEX_HOME/config.toml` 顶层设置，Responses API 可按请求传入。它独立于模型选择（`model`）和推理强度（`model_reasoning_effort` / `reasoning.effort`）。API 响应若有 `service_tier` 字段，以它为准核对实际档位。 [Codex 配置参考](https://learn.chatgpt.com/docs/config-file/config-reference) · [Responses API 参数](https://developers.openai.com/api/reference/resources/responses/methods/create)
+
+| 档位 | Codex CLI `0.172.0` 与 Responses API 行为 | 速度与费用（以 `gpt-6.2-sol` 为例） |
+|---|---|---|
+| `default` | CLI 选择客户端的 Standard，跳过模型目录推荐的默认档位，并省略请求 JSON 中的 `service_tier`。直接调公开 API 时，显式传 `"default"` 选择 Standard，省略字段或传 `"auto"` 则按 API 项目设置选档 | Standard 为 1× 基准。短上下文每百万输入、缓存输入和输出 token 分别为 $2、$0.10 和 $10 |
+| `fast` | CLI 将 `"fast"` 映射为 `"priority"`，发送时检查功能开关和模型目录。公开 API 对支持的模型接受这两个值 | Codex 订阅内额度、已购 Credits、适用的企业按量用量和 API 费率均为 **2×**。Fast 与 Standard 共用该模型的 API 速率限额，流量增长过快时，请求可能按 Standard 处理和计费 |
+| `ultrafast` | CLI 和 API 均使用 `"ultrafast"`，可用性取决于模型和账号权限。API 有独立速率限额 | Codex 的 token 生成速度最高为 Standard 的 4.5×，订阅内额度始终按 **6×** 扣减。适用的已购 Credits、企业按量用量和 API 费率在太平洋时间 2027 年 2 月 28 日（含）前为 **3×**，3 月 1 日起为 **6×** |
+| `flex` | 公开 API 的高延迟低价档。CLI 可解析并转发 `"flex"`，是否接受由模型和提供方决定 | 支持的模型按 Batch token 费率计价，容量不足时可能返回 `429`。GPT-6.2 Sol 和 Astra 需选择其他可用档位 |
+
+> Codex CLI [`rust-v0.172.0`](https://github.com/openai/codex/releases/tag/rust-v0.172.0) 源码。[配置和开关](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/core/src/config/mod.rs#L4378-L4394) · [档位别名](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/protocol/src/config_types.rs#L533-L554) · [模型目录默认值](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/tui/src/service_tier_resolution.rs#L49-L73) · [请求档位过滤](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/protocol/src/openai_models.rs#L1139-L1155) · [HTTP 和 WebSocket 序列化](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/codex-api/src/common.rs#L407-L473)
+>
+> 加速幅度随模型变化。例如 Codex 文档给出的 GPT-6.2 Astra Fast token 生成速度约为同模型 Standard 的 1.5×。公开 API 的 Scale Tier 面向 GPT-5.6 发布前的适用模型。 [Codex 速度](https://learn.chatgpt.com/docs/agent-configuration/speed) · [Codex 扣额倍率](https://learn.chatgpt.com/docs/pricing#speed-multipliers) · [Sol API 价目](https://developers.openai.com/api/docs/models/gpt-6.2-sol) · [API Fast 限额](https://developers.openai.com/api/docs/guides/fast-mode#rate-limits-and-ramp-rate) · [API Ultrafast](https://developers.openai.com/api/docs/guides/ultrafast-mode) · [Flex](https://developers.openai.com/api/docs/guides/flex-processing) · [Scale Tier](https://openai.com/api-scale-tier/)
+
+### <a id="api-credit-promo-byok"></a>ChatGPT 订阅 API 赠金与 Codex BYOK
+
+符合条件的 ChatGPT Pro 和 Business 订阅可为关联的 OpenAI API 组织领取 API 赠金。用该组织的项目 API Key 直接调用 `POST /v1/responses`（例如通过 OpenAI Python SDK）可以使用赠金，同时受项目和模型权限、速率限额及余额约束。Codex 的 API Key 登录（BYOK）受赠金限制，已有使用关联组织 Key 的 Codex 请求返回 HTTP `400 codex_byok_restricted_by_api_credit_promo`。在 Python 中使用 API Key 调用 Codex SDK 或启动 Codex CLI 时，仍走 Codex 的 BYOK 路径。 [API 赠金适用范围](https://developers.openai.com/api/docs/guides/chatgpt-api-credits#what-the-credits-cover) · [Codex SDK](https://learn.chatgpt.com/docs/codex-sdk)
+
+> 主动取消赠金关联会立即撤销未使用的赠金。若已发放赠金，重新关联须等本次赠金周期结束。解绑后 Codex 能否恢复 API Key 调用需另行核验。 [组织绑定与赠金说明](https://help.openai.com/en/articles/20001626-api-credits-benefit-for-eligible-chatgpt-subscriptions)
 
 ## <a id="context-compaction"></a>上下文窗口与自动压缩
 
