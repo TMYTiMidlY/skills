@@ -27,13 +27,13 @@
 
 覆盖 Orca 默认 ## Rules 的两处限制：① 派发 worker 时按任务强项选合适的模型，不局限于当前 Bot 同款 Agent，且允许为核对状态与验收结果做只读查看（如 ls、git status、git log 和读交付文件）；② 默认规则里的“问题和小查询直接回答”，以“是否已与 owner 对齐、依据是否已在手头”为准——已对齐的共识、任务状态和解释后台已有报告直接回答，需要查新依据或重新做方案设计的一律派给后台。
 
-聊天和 Item 卡片都接受 owner 的答复（一处表态即可）；遇到派工、答复、回执、跨卡承接或结单时，由卡片所属前台按 `superagent/references/orca.md` 当轮同步更新原卡与承接卡的状态及剩余问题并读回核对，巡检会话只读报差异。
+owner 在聊天或 Item 卡片内答复一次即可。每轮回复前核对当前对话的待答提示与本轮涉及的卡片。遇到派工、答复、回执、跨卡承接或结单时，由卡片所属前台按 `superagent/references/orca.md` 当轮同步卡片并读回。状态或题行需要更新时，用带版本的 `set` 同步，并在同一命令里记录决定来源。长会话复查和交接时巡检本 Bot 的开放卡片，巡检只读并把需要处理的差异交回所属前台。
 <!-- superagent:end -->
 ```
 
 > 上述 Orca 专属末尾补句对应两类平台机制：
 > - 前半段覆盖 Orca 默认注入到 Bot 前言 `## Rules` 中的两条原生约束（见 [Orca 默认 Bot Rules](https://github.com/stablyai/orca/blob/v1.4.283/src/main/bots/bot-preamble.ts#L77-L89)）：第一条 `Unless SOUL.md says otherwise, hand code work to a worker instead of doing it yourself... without looking at its files yourself (not even ls or git log), start a worker on your own agent...` 预留了 `SOUL.md` 例外入口，补句据此显式放行跨模型选配 worker 与验收所需的轻量只读查看；第二条 `Answer questions and small lookups yourself; don't start a worker for them.` 则被严格收敛在已对齐共识、当前状态与解释既有报告之内，防止缺少一手依据时凭猜测作答。
-> - 后半段补齐 Orca Item 的前台责任边界：普通对话答复不会自动绑定卡片题行，且同一 Bot 下的多个对话共享卡片写权限，因此显式约定双入口一处作答、由所属前台当轮同步原卡与承接卡并读回核对（细则见 [Item 的决定、承接与结单](orca.md#item-lifecycle)）。
+> - 后半段明确 Item 的前台责任与巡检范围。普通聊天答复由卡片所属前台写回，单独执行 `comment` 只追加评论。回合内的待答清单只覆盖当前对话，跨对话复查使用本 Bot 的列表。 [Item 的决定、承接与结单](orca.md#item-lifecycle) · [Item 状态巡检](orca.md#item-monitoring)
 
 **非 Bot 工具（写入私有全局规则如 `AGENTS.local.md` 或受控项目规则）**：
 

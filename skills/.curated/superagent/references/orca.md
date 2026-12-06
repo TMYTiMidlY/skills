@@ -64,7 +64,7 @@
    ```
 
    已有对话沿用自身模型配置，`--agent`、`--model`、`--effort` 不能同时用于这个目标，关闭的 Side Chat 会拒绝运行。固定对话暂不可用或确需隔离上下文时，可在授权范围内使用 `--runs-in new --agent codex --model gpt-6.2-sol --effort xhigh`。一次性提醒省略目标时沿用发起对话或 Bot 主对话，需新建时要显式指定。 [已有对话和模型参数互斥](https://github.com/stablyai/orca/blob/v1.4.283/src/cli/automations/automation-bot-create.ts#L141-L159)
-2. **只读复查与异常上报**。到点后，按 Run 查任务，再按 Dispatch 查活动与输出。同一 Orca 实例的非协调者只读权限已在 `1.4.288` 核实，跨配对机器须另核访问与转发规则。任务已正常结算或仍在健康推进时，按 Orca 的静默规则结束。停滞、待审批、异常中断或持续无法读回时，用需要原 Home Chat 处理的消息类型发信，并附最后一次有效进展、证据与待决问题。指向该 Bot 时显式选择原 `--chat <id>`。监控只读邮箱与关联 Item 并报出差异，邮件消费、正式结算、卡片状态改写、门禁批准和停派仍由有授权的原所属前台处理（见 [Item 的决定、承接与结单](#item-lifecycle)）。只有已获明确授权且核实 Dispatch 仍活跃时，监控才向原 worker 送达一次普通提醒，避免对已结算的 Dispatch 意外开启后续任务。 [Orca 静默与 Bot 消息约定](https://github.com/stablyai/orca/blob/v1.4.283/src/main/bots/bot-preamble.ts#L74-L82)
+2. **只读复查与异常上报**。到点后，按 Run 查任务，再按 Dispatch 查活动与输出。同一 Orca 实例的非协调者只读权限已在 `1.4.288` 核实，跨配对机器须另核访问与转发规则。任务已正常结算或仍在健康推进时，按 Orca 的静默规则结束。停滞、待审批、异常中断或持续无法读回时，用需要原 Home Chat 处理的消息类型发信，并附最后一次有效进展、证据与待决问题。指向该 Bot 时显式选择原 `--chat <id>`。监控只读邮箱与关联 Item 并报出差异，邮件消费、正式结算、卡片状态改写、门禁批准和停派仍由有授权的原所属前台处理（见 [Item 的决定、承接与结单](#item-lifecycle) 与 [Item 状态巡检](#item-monitoring)）。只有已获明确授权且核实 Dispatch 仍活跃时，监控才向原 worker 送达一次普通提醒，避免对已结算的 Dispatch 意外开启后续任务。 [Orca 静默与 Bot 消息约定](https://github.com/stablyai/orca/blob/v1.4.283/src/main/bots/bot-preamble.ts#L74-L82)
 3. **正常回执撤提醒与并发对账**：原 worker 在期限前交回正式回执后，主对话调用 `automations remove <id>` 撤掉尚未触发的提醒；若撤除动作与到点触发恰好相撞，以重新读回的任务真实终态为准，按 `(执行机器, Run, Dispatch, 异常观测起点)` 去重，一次复查后是否续设下一轮提醒由主对话按最新进展决定。
 
 > 定时前置检查与长周期值守边界：若为定时自动化配置 `--precheck`，只有退出码 `0` 才会启动模型回合，非零、报错或超时均记为跳过——跳过不会消耗 `--once` 的单次运行名额（后续调度仍可能再次检查，故已结算任务的提醒仍须显式移除），且手动 `automations run` 与事件触发会绕过 `precheck`。前置检查脚本必须把“已结算无需唤醒”“发现异常需唤醒”与“CLI 读取失联”明确区分开，防止真失联被非零退出静默吞掉；需要跨应用离线或机器重启的长期低频巡检时，可另交由获准的无模型外层服务托管。
@@ -102,10 +102,10 @@
 
 | 状态 | 下一步轮到谁行动及准入准出要求 |
 | --- | --- |
-| `Planned` | 交付目标已明确但尚未开工，或经 owner 明确叫停搁置（写清恢复条件；顺手发现但尚未获批的建议只记在已有说明或回复里，不提前开卡） |
+| `Planned` | 目标已明确但尚未开工，或经 owner 同意暂缓推进（写清恢复条件） |
 | `In progress` | 有真正在跑的后台 worker（含自派的独立审稿或验证 worker），或我正在汇总回执做集成验收；空闲保留终端、过期的预计时间，或已复用去跑后续其他任务的旧 worker，都不能长期占着运行态 |
 | `Waiting` | 内部工作已收束，只剩外部事件（CI、部署、第三方回复、额度恢复），并用 `--note` 写清等待对象与真实的自动唤醒来源；触发、到期或取消等待后先查外部实况再定下一步 |
-| `Needs you` | 存在真正卡住当前承诺、非 owner 拍板不可的问题；不依赖该问题的其他已获批后台可挂在同一张卡上继续并行跑 |
+| `Needs you` | 当前需要 owner 决定、确认或查看，或已问出的问题仍未获答复且与该事项相关。同卡上不依赖该答复的已获批工作可继续推进 |
 | `Done` | 对照原卡 `doneMeans` 逐项核实磁盘产物、合入状态与约定同步门禁后才关单；尊重 owner 手动关单的决定，迟到的旧回执核对原 Task / Dispatch 后按需补记，不自动重开 |
 | `Canceled` | 承诺被撤销、被新方案明确取代或合并履行时，先核实相关后台停点，再写清原因与去向后取消；owner 亲自取消的卡受平台硬保护，不重开或覆盖人工操作 |
 
@@ -113,30 +113,43 @@
 
 ### <a id="item-questions"></a>待批问题处理
 
-- **不同性质的决定拆开问，顺手建议别混进题目**：向 owner 请示时，凡是 owner 可能分开表态的事项就拆成多条独立的 `--ask`，别绑在一道大题里。比如同一轮既要请 owner 拍板“是否合入当前 PR”，又想问“要不要顺手删掉旧工作树和旧终端”——如果两件事都确实卡住当前交付，就在同一张卡上分两条 `--ask` 列清，方便 owner 只批其中一项；如果删旧工作树只是顺手发现的清理建议、并不卡本次交付，直接在卡片说明或聊天回复里顺带提一句即可，既不塞进 `--ask` 催答，也不提前当成已获批任务建新卡。
-- **一处作答、当轮消账**：普通聊天和卡片内都能回复，owner 在任一处表态一次即可。owner 在聊天里答复后，我当轮回到原卡补一句决定来源（谁在哪儿拍板了哪项，严格区分明确同意、部分批准、否决、延期和“这事处理过了吧？”这类进度追问，绝不把追问当成执行授权），并据实改状态或更新剩余的 `--ask` 题行，绝不留着已答旧题继续催问，也绝不换个入口让 owner 答第二遍。
-- **同状态下的旧题行显示边界**：在 Orca `1.4.288` 中，普通聊天回复不会自动绑定到卡片题行；若卡片此前因部分作答已回到 `In progress`，而剩余问题随后在聊天里答完，CLI 没有单独勾选某条题行已答的参数，重复执行 `set --status in-progress --comment ...` 也不会产生新的状态迁移事件来消掉旧题行展示。此时在卡上写清决定来源并读回确认即可，停止重复催问，也不要为了清掉界面旧题行而来回跳动状态，待后续真实状态变更时一并收口（平台同样禁止将 `Needs you` 直接改成 `Waiting` 来遮盖未答问题，见 [聊天待答提示](https://github.com/stablyai/orca/blob/v1.4.283/src/main/bots/bot-unanswered-question-note.ts#L76-L105) · [卡内答复与状态迁移](https://github.com/stablyai/orca/blob/v1.4.283/src/main/bots/bot-items-owner.ts#L68-L135) · [题组结束条件](https://github.com/stablyai/orca/blob/v1.4.283/src/shared/bots/bot-item-question-answers.ts#L51-L64) · [同状态写入与等待限制](https://github.com/stablyai/orca/blob/v1.4.283/src/main/bots/bot-items-edits.ts#L102-L145)）。
+- **挂卡与提问**。需要 owner 决定、确认或查看时，在关联 Item 上挂 `Needs you`。在聊天中已经问出、仍未答复且仍相关的问题也应挂卡。已有题行的沿用原卡，独立且值得跟踪的决定可单独建卡。只把当前仍需要 owner 处理的事项列入待答，遵守 owner 暂缓提醒的安排。用 `--comment` 交代背景，每项可独立表态的决定用一条 `--ask`，有明确选项时加 `--option`。仅请 owner 查看时可以挂 `Needs you` 并注明查看内容。owner 约定稍后统一查看时，在卡上记清入口与后续复查条件。 [Bot Item 默认规则](https://github.com/stablyai/orca/blob/v1.4.288/src/main/bots/bot-preamble.ts#L55-L67) · [通用挂卡提示](https://github.com/stablyai/orca/blob/v1.4.288/src/main/bots/bot-unanswered-question-note.ts#L14-L18)
+- **一处作答，当轮更新并读回**。owner 在聊天或卡片的任一入口答复一次即可。收到答复后，所属前台在回复前先用 `bot item show <id> --json` 核对当前状态、版本、事件与待答题行，分辨明确同意、部分同意、否决、延期与进度追问。执行授权以明确答复为准。若聊天里已答而卡片仍需迁状态，用 `bot item set <id> --expected-version <version> --status <status> --comment '<决定来源与内容>'` 同时记录和迁移，随后用 `bot item show <id> --json` 读回核对状态和题行。独立的 `bot item comment` 只追加评论，仍待迁的卡会留在原状态。 [Bot 评论写入](https://github.com/stablyai/orca/blob/v1.4.288/src/main/bots/bot-items-writes.ts#L26-L55) · [条件更新事务](https://github.com/stablyai/orca/blob/v1.4.288/src/main/bots/bot-items-edits.ts#L79-L105) · [评论与状态事件](https://github.com/stablyai/orca/blob/v1.4.288/src/main/bots/bot-items-edits.ts#L129-L174)
+  - 继续执行设为 `in-progress`。尚待开始或同意延期设为 `planned`，并写清恢复条件。满足原卡 `doneMeans` 才设为 `done`。撤销事项按取消规则注明原因与去向。
+  - 若聊天只答了一部分，卡片仍在 `Needs you` 且需要更新题行，用最新版本提交 `--status needs-you`，在 `--comment` 记录已拍板部分，并用 `--ask` 写出仍相关的未答项。新题组会替换旧题组。若 owner 在卡片内作答后已触发自动迁移，先读回，再按实际状态和剩余题行补齐缺项。 [题组替换](https://github.com/stablyai/orca/blob/v1.4.288/src/main/bots/bot-preamble.ts#L62-L65)
+
+> 在 Orca `1.4.288` 中，卡片内首次部分作答可能已将卡迁回 `In progress`，其余题行仍可开放。若剩余问题随后在聊天中答完，CLI 暂无逐条登记为卡内答复的参数，对已处于 `In progress` 的卡再次执行 `set --status in-progress --comment ...` 也只会产生评论事件。此时记录决定来源并读回，停止追问，旧题行随下一次实际状态变化收口。平台也会拒绝 Bot 直接把 `Needs you` 设为 `Waiting`。 [卡内答复与状态迁移](https://github.com/stablyai/orca/blob/v1.4.288/src/main/bots/bot-items-owner.ts#L68-L135) · [题组结束条件](https://github.com/stablyai/orca/blob/v1.4.288/src/shared/bots/bot-item-question-answers.ts#L47-L56) · [状态与等待限制](https://github.com/stablyai/orca/blob/v1.4.288/src/main/bots/bot-items-edits.ts#L94-L139)
 
 ### <a id="item-handoff"></a>跨卡承接顺序
 
-只有后续工作具备独立的验收目标（如原卡完成核查汇报后，另起一轮代码或文稿修订），或原卡结单后 owner 新增了范围，才另开承接卡。分卡时按**先建好承接卡写明来源与完成条件，同一轮立刻回原卡写清去向与余项**收口，两边在说明里用 `[卡片标题](item:编号)` 互指并双双读回：原卡自身的核查或阶段目标已达标就当场关单，原卡还剩阻塞决定就只保留那一项；既不把刚转去新卡的工作提前算成旧卡已完成，也不把已移交事项留在原卡继续挂问号。
+只有后续工作具备独立的验收目标（如原卡完成核查汇报后，另起一轮代码或文稿修订），或原卡结单后 owner 新增了范围，才另开承接卡。先在承接卡写明来源与完成条件，同一轮回原卡写清去向及剩余事项，用 `[卡片标题](item:编号)` 互指并读回两张卡。在新卡维护承接范围，原卡只留仍需 owner 回应的题行，并按原卡自身的验收条件决定何时结单。
 
 ### <a id="item-ownership"></a>单前台维护规则
 
 在 Orca `1.4.288` 中，跨 Bot 的常规修改与结单会被平台以 `not_owner` 拦截，而同一 Bot 下的 Home Chat 与普通 Side Chat 对本 Bot 的卡片拥有同等写权限，`item.chat` 用于标记卡片归属对话并路由卡内邮件（底层权限与三类事件路由见 `harness` skill 的 Orca 运行时说明）。为防止缺少原对话上下文的前台把卡片改乱，约定**同一张卡只由其 `item.chat` 所属前台负责改状态与维护题行**：
 
-- **跨对话转交与只读巡检**：专职巡检 Side Chat 只做只读核对并把差异报回所属前台。若 owner 在同 Bot 的另一条对话里拍板，或关联消息落到了其他对话，收信对话把原话、卡号、事件或 Dispatch 标识和待处理事项转交给所属前台（需要唤醒对方时发 `orchestration send --to bot:<bot> --chat <chat-id> --type handoff`）。原对话停止收信、平台把卡片邮件回退投给 Home Chat 时，由 Home Chat 核对卡片历史、owner 授权及关联 Run / Dispatch 的回执去向后单独接手卡片维护。
+- **跨对话转交与只读巡检**。专职巡检 Side Chat 只读核对并把差异报回所属前台。若 owner 在同 Bot 的另一条对话里拍板，或关联消息落到了其他对话，收信对话当轮把原话、卡号、事件或 Dispatch 标识和待处理事项转交给所属前台。需要唤醒对方时，用 `orca orchestration send --to 'bot:<bot>' --item <n> --type handoff --subject '<事项>' --body '<待处理内容>'`，或以 `--chat <chat-id>` 替换 `--item <n>` 来指定已核实的对话。原对话关闭、按卡投递回退到 Home Chat 时，由 Home Chat 核对卡片历史、owner 授权及关联 Run / Dispatch 的回执去向后单独接手。 [按卡路由的 Bot 邮件](https://github.com/stablyai/orca/blob/v1.4.288/skill-guides/orca-cli/references/bots.md#L60-L65) · [宿主写入身份校验](https://github.com/stablyai/orca/blob/v1.4.288/src/main/runtime/rpc/methods/bots-items-caller.ts#L57-L90)
 - **带版本条件写入与写后读回**：状态迁移、更新题行与有并发风险的结单，先跑 `bot item show <id> --json` 取最新 `version`，统一优先走单卡事务校验的 `bot item set --expected-version <v>`（快捷命令 `done`、`cancel` 与独立 `comment`、`link` 均无 `--expected-version` 参数），写完立刻再跑 `bot item show` 读回核对状态、最新事件和剩余题行：
 
   ```bash
   orca bot item show "$item_id" --json
-  orca bot item set "$item_id" --expected-version "$version" --status in-progress --comment '在这里记录决定来源与当前推进范围' --json
+  orca bot item set "$item_id" --expected-version "$version" --status in-progress --comment 'owner 在对话确认的具体决定，以及据此推进的范围' --json
   orca bot item show "$item_id" --json
   ```
 
   其中 `item_id` 是卡号或 UID，`version` 取自第一条命令。验收完成时，用当次读到的版本执行 `set --status done --note ...` 并再次读回。
 
   遇到 `item_changed` 版本冲突时，先重读卡片合并 owner 的最新操作再重新判断；遇到超时或写入结果不明时，先读回原卡（新建卡则查 `bot item list`）确认是否已生效，避免重复评论或重放副作用（见 [Item CLI 参数契约](https://github.com/stablyai/orca/blob/v1.4.283/src/cli/specs/bot-items.ts#L42-L127) · [终态与取消保护](https://github.com/stablyai/orca/blob/v1.4.283/src/main/bots/bot-items-tables.ts#L149-L175) · [版本校验实现](https://github.com/stablyai/orca/blob/v1.4.283/src/main/bots/bot-items-edits.ts#L193-L203) · [卡片邮件回退](https://github.com/stablyai/orca/blob/v1.4.283/src/main/bots/bot-mail-chat.ts#L14-L47)）。
+
+### <a id="item-monitoring"></a>Item 状态巡检
+
+Orca 的回合待答清单只列当前对话关联的卡片，清单未变时会省略重复提示。本 Bot 的跨对话待答事项可从卡片列表查看。 [会话内待答清单](https://github.com/stablyai/orca/blob/v1.4.288/src/main/bots/bot-unanswered-question-note.ts#L68-L97) · [Bot 列表范围与分页](https://github.com/stablyai/orca/blob/v1.4.288/src/main/runtime/rpc/methods/bots-items.ts#L22-L60)
+
+1. **回复前核对本轮涉及的卡片**。每轮回复 owner 前，对照本轮收到的 `Needs you` 提示、最新答复和本轮推进或转交的事项。已知卡号时用 `orca bot item show <id> --json`。恢复长会话、卡号不明或怀疑漏同步时，由所属前台用 `orca bot item list --here --status needs-you --json` 补查当前对话。处理本轮涉及的卡片并读回后再回复。
+2. **在复查与交接时点巡检本 Bot 的开放卡片**。到达约定复查点、跨日复工或多条 Side Chat 交接时，运行 `orca bot item list --bot '<bot>' --status needs-you --json`，用返回的 `nextCursor` 作为 `--cursor` 翻页。兼查推进态与等待态时，省略 `--status` 以读取全部开放状态。从有状态疑点的卡片读回 `item.chat`、题行、活动和 `snoozedUntil`，有相关 worker 时核对原 Dispatch 的实际进展。重点查已答仍待答、转交后原卡未同步、后台已停但仍显示推进中，以及需要所属前台跟进的长期待答。已延期或暂缓提醒的卡按约定时点跟进。
+3. **将需要处理的差异交回所属前台**。跨对话巡检只读核对，沿用已有复查节点和已获授权的提醒。发现需要处理的差异时，按[单前台维护规则](#item-ownership)转交卡号、相关事件、后台实况和待核事项。由所属前台对照最新上下文完成条件更新与读回。
+
+> 上述交接适用于具备编排发信权限的前台和专职监控 Side Chat。Orca 原生只读 Look-around 使用自己的 Suggestions 流程，引导 owner 回到原对话处理。 [原生 Look-around](https://github.com/stablyai/orca/blob/v1.4.288/src/main/bots/bot-look-around-prompt.ts#L34-L64)
 
 ## <a id="bot-glossary"></a>Bot 词汇表维护
 
