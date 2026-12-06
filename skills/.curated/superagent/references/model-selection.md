@@ -42,7 +42,7 @@
 
 Kimi K3.1 Pro 原生支持图像与视频多模态输入（见 [Kimi K3.1 Pro 发布说明](https://www.kimi.com/en/blog/kimi-k3-1-pro)），按实际协作体验具备较好的视觉理解表现；当批量实现任务需要对照设计稿截图、界面录屏或视觉参考还原细节时，可优先在同档中选用。
 
-> 核对真实模型标识：包装器或配置入口的名称不等于底层实际请求的型号。例如在 [Kimi Code 模型列表](https://www.kimi.com/code/docs/en/kimi-code/models)中，通用编码入口别名 `kimi-for-coding` 对应 K2.8 Preview，而 K3.1 Pro 在 Kimi Code 中的标识为 `k3.1-pro`（开放平台 API 常为 `kimi-k3.1-pro`）。派发前须核实所用入口实际映射的模型 ID 与资格，不能仅凭入口别名断定已跑在目标版本上。
+> 核对真实模型标识：派发 Kimi K3.1 Pro 时，我在 Kimi Code 中显式指定 `k3.1-pro`（开放平台 Kimi API 为 `kimi-k3.1-pro`，见 [Kimi Code 模型列表](https://www.kimi.com/code/docs/en/kimi-code/models#model-overview) 与 [K3.1 Pro 可用渠道说明](https://www.kimi.com/en/blog/kimi-k3-1-pro#availability)），并核实线程实际请求的模型 ID 与账号调用资格。之前出过配置入口默认沿用通用编码别名 `kimi-for-coding`、底层实际并未指向 K3.1 Pro 的问题；通用别名映射的具体版本会随官方目录调整（见 [Kimi Code 发布记录](https://www.kimi.com/code/docs/en/kimi-code/whats-new.html)），核对入口可用型号与别名映射时一律以实时 `/models` 目录为准。
 
 ## <a id="deepseek-mimo"></a>DeepSeek Flash / MiMo
 
