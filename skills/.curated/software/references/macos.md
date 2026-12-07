@@ -75,3 +75,35 @@ find . -type f \( -name ".DS_Store" -o -name "._.DS_Store" \) -delete -print 2>&
 参考：
 - [Apple 官方：调整 SMB 浏览行为](https://support.apple.com/en-us/102064)
 - [.Trashes, .fseventsd, and .Spotlight-V100 详解](http://blog.hostilefork.com/trashes-fseventsd-and-spotlight-v100/)
+
+## <a id="external-4k-hdmi-30hz"></a>外接 4K 显示器锁 30Hz 排查
+
+Apple Silicon Mac 经 HDMI 外接 4K 显示器停留在 30Hz、系统设置里没有 4K 或 HiDPI 60Hz 选项时，先做只读信号核对，区分限制来自主机还是显示链路（接口版本、显示器 OSD 或线材），再动手改硬件或切系统模式。以下字段核对于 macOS 26.2（Apple Silicon 机身 HDMI 端口）。
+
+### 分层定位：主机链路与显示器 EDID
+
+1. 用 `system_profiler SPDisplaysDataType` 查看当前渲染像素、UI 缩放分辨率（`UI Looks like`）与实际刷新率。
+2. 用 `ioreg` 检查 `Port-HDMI`、`IOMobileFramebuffer` 与其 `DisplayPort` 子节点，确认主机侧是否直连（`PortTypeDescription = HDMI`、`BuiltIn = Yes`、`ConnectionActive = Yes`），同时读取驱动标记 `HasHDMILegacyEDID` 以及节点内的原始 256 字节 EDID。
+3. 将原始 EDID 交给 `edid-decode` 解析，对照下表判断当前握手停留在 HDMI 1.4 还是已进入 HDMI 2.0：
+
+| 观察项 | HDMI 1.4 受限（最高 4K@30Hz） | HDMI 2.0 就绪（支持 4K/HiDPI @ 60Hz） |
+| --- | --- | --- |
+| 驱动 `HasHDMILegacyEDID` | `Yes` | `false` |
+| EDID HDMI 数据块 | 仅传统 HDMI VSDB（OUI `00-0C-03`） | 同时存在传统 VSDB 与 HDMI Forum VSDB（OUI `C4-5D-D8`，声明 SCDC 与 `600 MHz` 最大 TMDS 字符率） |
+| 首选时序 / 最大像素时钟 | `3840×2160 @ 30Hz`（`297 MHz` 档） | `3840×2160 @ 60Hz`（`594 MHz`） |
+| 4K CTA VIC | 仅 `93` / `94` / `95`（24 / 25 / 30Hz） | 新增 `97`（4K@60Hz） |
+
+> Apple Silicon 机身 HDMI 在 `ioreg` 中表现为 `Upstream = DP, Downstream = HDMI`，子节点报告的 HBR3（8.1 Gbps × 4 lanes）是主机内部协议转换链路，不能直接代表外部 HDMI 线材的协商速率。另可查看传统 HDMI VSDB 中的 CEC 物理地址（如 `1.0.0.0`），辅助确认当前插在显示器的哪一个 HDMI 口。
+
+当 EDID 仅声明 HDMI 1.4 能力时，瓶颈在物理输入或显示器握手侧，macOS 软件设置无法凭空解锁 4K/HiDPI 60Hz。
+
+### 物理链路排查顺序
+
+1. **换插显示器另一个 HDMI 口**：部分 4K 显示器机身同时配 HDMI 1.4 与 HDMI 2.0 接口，优先确认接口丝印并改插 HDMI 2.0 口。
+2. **检查显示器 OSD 中的 HDMI 版本**：在显示器实体按键菜单（常见于「设置 / 输入 / 其他」）中将 HDMI 版本从 1.4 切到 2.0，使显示器重新通告包含 HDMI Forum VSDB 的 EDID。
+3. **更换高规格线材或改走 DP**：确认 HDMI 线支持 HDMI 2.0（18 Gbps）及以上规格；若仍受限，改用 USB-C（雷雳）转 DisplayPort 线直连显示器的 DP 口。
+
+### 解锁后的模式核验与手动切换
+
+1. **核验系统是否已暴露 60Hz HiDPI 模式**：调用 CoreGraphics 的 [Quartz Display Services](https://developer.apple.com/documentation/coregraphics/quartz-display-services)（`CGGetOnlineDisplayList` 与 `CGDisplayCopyAllDisplayModes`，开启选项 `kCGDisplayShowDuplicateLowResolutionModes`），可直接区分同一逻辑分辨率的 HiDPI（2× 渲染）与 1× 模式，确认 60Hz 已列出且 `CGDisplayModeIsUsableForDesktopGUI` 为真。
+2. **手动切换刷新率**：链路切回 HDMI 2.0 后，macOS 会延续上次选中的 30Hz 模式，需要手动打开 **系统设置 → 显示器 → 选中该显示器**，保持原 HiDPI 缩放分辨率（若列表出现同名项，保留 HiDPI 项、避开标为「低分辨率」的 1× 项），将 **刷新率** 下拉框改为 **60 赫兹**，观察画面稳定无闪屏即生效 [Apple「显示器」设置](https://support.apple.com/zh-cn/guide/mac-help/mh40768/mac)。

@@ -83,7 +83,7 @@ MAS（`irm https://get.activated.win | iex`；HWID / Ohook / TSforge / Online KM
 
 ## macOS 小问题集锦
 
-推荐应用（VMware Fusion、Mounty + macFUSE NTFS 读写）、应用无法打开的权限修复、外置存储隐藏文件（`.DS_Store` / `.Spotlight-V100` / `.Trashes`）阻止与清理见 [references/macos.md](references/macos.md)。
+推荐应用（VMware Fusion、Mounty + macFUSE NTFS 读写）、应用无法打开的权限修复、外置存储隐藏文件（`.DS_Store` / `.Spotlight-V100` / `.Trashes`）阻止与清理，以及[外接 4K 显示器锁 30Hz 排查](references/macos.md#external-4k-hdmi-30hz)（`ioreg`/EDID 分层定位 HDMI 1.4 vs 2.0 与解锁后手动切 60Hz）见 [references/macos.md](references/macos.md)。
 
 ## HarmonyOS / HiShell 开发环境
 
