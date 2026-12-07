@@ -26,7 +26,7 @@ Orca 是 `stablyai/orca` 提供的 Agent 工作区。执行宿主可运行终端
 
 > [官方 server-only 发行说明](https://github.com/stablyai/orca/blob/v1.4.283/docs/site/content/docs/remote-servers.mdx#L200-L218)、[CLI 传入 Web 资源目录](https://github.com/stablyai/orca/blob/v1.4.283/src/cli/runtime/launch.ts#L179-L223)、[浏览器入口文件检查](https://github.com/stablyai/orca/blob/v1.4.283/src/shared/web-client/bundled-web-client-root.ts#L5-L27)、[Linux CLI 安装路径](https://github.com/stablyai/orca/blob/v1.4.283/docs/site/content/docs/install.mdx#L126-L130)。
 
-截至 v1.4.283，官方签名 apt/yum 仓库仍在 [stablyai/orca#18086](https://github.com/stablyai/orca/issues/18086) 跟踪。首次安装和每次升级，从对应的 GitHub Release 下载带版本号的 `orca-ide_<version>_amd64.deb` 或 `orca-ide_<version>_arm64.deb`，由管理员用 apt 安装本地包并解析依赖。保留官方包的更新方式，构建源码仅用于需要验证自有改动的场景。升级前停止使用同一安装的 Orca 实例，装完逐用户启动并检查 `orca-ide --version` 与服务状态。
+首次安装和每次升级，从对应的 GitHub Release 下载带版本号的 `orca-ide_<version>_amd64.deb` 或 `orca-ide_<version>_arm64.deb`，由管理员用 apt 安装本地包并解析依赖。保留官方包的更新方式，构建源码仅用于需要验证自有改动的场景。升级前停止使用同一安装的 Orca 实例，装完逐用户启动并检查 `orca-ide --version` 与服务状态。
 
 ```bash
 sudo apt -o Binary::file::APT::Sandbox::User=root install -- '<path>'
@@ -35,6 +35,18 @@ sudo apt -o Binary::file::APT::Sandbox::User=root install -- '<path>'
 `<path>` 换成已下载且核对过来源的本地包绝对路径。该选项只对本次安装的本地文件访问使用 root，适用于 `_apt` 无法进入下载目录的情况。要一并补齐无头环境的常用 X11 位图字体，可在包路径后加 `xfonts-100dpi xfonts-75dpi`。需要预览依赖变更时，先用 `apt-get --simulate` 检查。
 
 > [官方 Linux 安装及更新命令](https://github.com/stablyai/orca/blob/v1.4.283/docs/site/content/docs/install.mdx#L94-L124)、[桌面包的 Xvfb 依赖](https://github.com/stablyai/orca/blob/v1.4.283/config/electron-builder.config.cjs#L865-L880)。
+
+### <a id="headless-upgrades"></a>Linux 无头服务的更新机制
+
+在 Orca v1.4.295 中，默认的 Node `orcad` 未接入应用更新器。切换到 Electron 无头运行时也无法启用 Linux 服务的应用内或配对客户端远程更新，更新接管仅在 macOS 实现。Linux 桌面 AppImage 支持应用内更新，`.deb` 和 `.rpm` 由系统包管理器安装，官方签名 APT/YUM 仓库仍在上游跟踪。
+
+> [orcad 的更新能力](https://github.com/stablyai/orca/blob/v1.4.295/src/main/runtime/hosts/management/remote-server-updater.ts#L61-L64)、[无头更新接管条件](https://github.com/stablyai/orca/blob/v1.4.295/src/main/updater/serve-update-handoff.ts#L29-L31)、[远程更新状态](https://github.com/stablyai/orca/blob/v1.4.295/src/main/updater/lifecycle/updater-remote-status.ts#L36-L48)、[Linux 发行包更新策略](https://github.com/stablyai/orca/blob/v1.4.295/docs/site/content/docs/install.mdx#L102-L132)、[签名包仓库跟踪](https://github.com/stablyai/orca/issues/18086)。
+
+无头 AppImage 由外部下载安装，监督进程在文件被替换后接管新版本。桌面客户端通过 SSH 托管的精简 `orcad` 有独立更新流程，适用范围是该客户端管理的部署，这类部署不含普通浏览器入口 `web-index.html`。
+
+> [AppImage 文件换版检测](https://github.com/stablyai/orca/blob/v1.4.295/src/cli/runtime/serve/updates/serve-appimage-update.ts#L24-L107)、[受管 orcad 更新流程](https://github.com/stablyai/orca/blob/v1.4.295/src/main/managed-server/lifecycle/orcad-managed-auto-update.ts#L44-L90)。
+
+独立常驻的 `.deb` 服务可用本地升级命令保留既有 systemd 用户单元。命令先从官方发布读取适合架构的 `latest-linux*.yml`，按 `.deb` 条目下载并核对 SHA-512，再预演 APT。正式升级从独立 SSH 发起，确认共用此安装的所有实例均无在途 Chat 或 Worker 后，停服、安装系统包、逐用户启服，并检查服务状态、运行版本和回环 HTTP 响应。为日常核查提供只读模式，停服影响见[无头 Orca 服务重启](#headless-restart)。
 
 ## <a id="headless-service"></a>多用户常驻与双层 Caddy
 
