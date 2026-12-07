@@ -46,6 +46,20 @@ MiniMax 官方终端编码 agent（包名 `@minimax-ai/code`，内部代号 `mav
 | `token_plan`（默认） | `<dataDir>/auth/<env>/<region>/mcode-public/auth.json` | MiniMax Token Plan 订阅 OAuth 登录（生产环境 `<env>` 为 `prod`，`<region>` 为 `cn` 或 `en`） |
 | `minimax_api_key` / `custom_provider` | `<dataDir>/config.yaml` | 静态 API Key 直连 Anthropic 兼容端点（CN：`https://api.minimaxi.com/anthropic`，Global：`https://api.minimax.io/anthropic`） |
 
+### <a id="mmx-oauth"></a>与 `mmx` 的 OAuth 登录态对照
+
+开放平台 CLI `mmx` 和编码 agent `mcode` 各有独立的 OAuth 客户端。同一个 MiniMax 账号和 Token Plan 可以分别用于两套授权。
+
+| 对比项 | `mmx`（开放平台 CLI） | `mcode`（MiniMax Code） |
+|---|---|---|
+| OAuth 客户端 | `MiniMax CLI`，中国区通过 `https://account.minimaxi.com/oauth2/device/code` 发起设备授权 | `mcode-public` |
+| 授权与服务 | 请求 `openid`、`profile`、`coding_plan`，面向开放平台的文本、图像、视频、语音和搜索 API。中国区内置 API 地址为 `https://api.minimax.cn`，未显式指定地址时优先采用 OAuth 返回的 `resource_url` | 请求 `agent.default`，令牌受众为 `agent-backend`，面向 MiniMax Code 的 agent 后端 |
+| 本地存储与刷新 | 默认保存到 `~/.mmx/config.json`，同一进程内合并重复刷新并写回配置 | 中国区默认保存到 `~/.minimax/auth/prod/cn/mcode-public/`，通过 `auth.lock` 协调跨进程刷新，并用 `generation` 和 `loginEpoch` 跟踪凭据版本 |
+
+两套令牌分别签发和刷新。`mmx` 的刷新令牌失效时，重新登录 `mmx` 即可恢复该客户端的授权。
+
+> `mmx-cli@1.0.31` 的[设备授权](https://github.com/MiniMax-AI/cli/blob/v1.0.31/src/auth/oauth.ts#L6-L49)、[区域地址](https://github.com/MiniMax-AI/cli/blob/v1.0.31/src/config/schema.ts#L1-L14)、[API 地址选择](https://github.com/MiniMax-AI/cli/blob/v1.0.31/src/config/loader.ts#L78-L90)、[配置路径](https://github.com/MiniMax-AI/cli/blob/v1.0.31/src/config/paths.ts#L4-L13)和[刷新逻辑](https://github.com/MiniMax-AI/cli/blob/v1.0.31/src/auth/refresh.ts#L98-L125)。`mcode` 的客户端标识、授权范围、受众和锁机制据 `@minimax-ai/code@0.8.5` 的安装包 `chunks/chunk-F3JN3ZAP.js` 核对。
+
 ### <a id="oauth-files"></a>OAuth 凭据文件结构
 
 Token Plan 登录态保存在 `<dataDir>/auth/prod/<region>/mcode-public/` 目录下（权限强制要求目录 `0700`、文件 `0600`，`assertPrivatePermissions` 校验 `(mode & 0o077) === 0` 且拒绝符号链接）：
