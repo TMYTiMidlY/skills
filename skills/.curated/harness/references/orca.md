@@ -84,9 +84,13 @@ Linux 桌面包的 `orca-ide serve` 优先选用纯 Node `orcad`，但在部分�
 
 ### <a id="plugin-runtime"></a>后台插件与 CLI
 
-纯 Node `orcad` 未挂载 `PluginService`，也不作为 SSH target 控制端。针对该后端执行 `orca plugin list` 或 `orca plugin enable` 会返回 `Plugin service is not available on this runtime`，而 `orca plugin install` 对应的安装 RPC 会返回 `Plugin installs are not available on this runtime`。
+Orca v1.4.295 的纯 Node `orcad` 仍未挂载 `PluginService`。所有 Orca 插件都受这个限制，包括带界面面板、只运行后台逻辑或仅用 `contributes.mcpServers` 声明 MCP 的插件。针对该后端执行 `orca plugin list` 或 `orca plugin enable` 会返回 `Plugin service is not available on this runtime`。`orca plugin install` 对应的安装 RPC 会返回 `Plugin installs are not available on this runtime`。
 
-> [Node 入口](https://github.com/stablyai/orca/blob/v1.4.283/src/main/orcad/host-runtime/orcad-entry.ts#L11-L27) · [Node 后端与 RPC](https://github.com/stablyai/orca/blob/v1.4.283/src/main/backend/core-runtime-activation.ts#L232-L265) · [插件服务检查](https://github.com/stablyai/orca/blob/v1.4.283/src/main/runtime/rpc/methods/plugins/plugins.ts#L38-L46)、[列表](https://github.com/stablyai/orca/blob/v1.4.283/src/main/runtime/rpc/methods/plugins/plugins.ts#L67-L91)、[启用](https://github.com/stablyai/orca/blob/v1.4.283/src/main/runtime/rpc/methods/plugins/plugins.ts#L129-L149) · [安装服务检查](https://github.com/stablyai/orca/blob/v1.4.283/src/main/runtime/rpc/methods/plugins/plugin-install-methods.ts#L47-L56)、[安装入口](https://github.com/stablyai/orca/blob/v1.4.283/src/main/runtime/rpc/methods/plugins/plugin-install-methods.ts#L83-L96)。
+> [Node 入口](https://github.com/stablyai/orca/blob/v1.4.295/src/main/orcad/host-runtime/orcad-entry.ts#L11-L28) · [Node 后端服务](https://github.com/stablyai/orca/blob/v1.4.295/src/main/orcad/host-runtime/orcad-runtime-attachments.ts#L28-L76) · [插件 RPC 的服务槽默认值](https://github.com/stablyai/orca/blob/v1.4.295/src/main/runtime/rpc/methods/plugins/plugin-rpc-slots.ts#L28-L32) · [服务检查](https://github.com/stablyai/orca/blob/v1.4.295/src/main/runtime/rpc/methods/plugins/plugins.ts#L40-L46)、[列表](https://github.com/stablyai/orca/blob/v1.4.295/src/main/runtime/rpc/methods/plugins/plugins.ts#L70-L91)、[启用](https://github.com/stablyai/orca/blob/v1.4.295/src/main/runtime/rpc/methods/plugins/plugins.ts#L129-L155) · [安装服务检查](https://github.com/stablyai/orca/blob/v1.4.295/src/main/runtime/rpc/methods/plugins/plugin-install-methods.ts#L47-L57)、[安装入口](https://github.com/stablyai/orca/blob/v1.4.295/src/main/runtime/rpc/methods/plugins/plugin-install-methods.ts#L82-L97)。
+
+独立 MCP Server 和外部桥接程序均可在同一宿主上运行，无需 `PluginService`。Agent 可通过自身的 MCP 配置连接独立服务，外部桥接程序可通过 `orca` CLI 调用 `orcad` 提供的命令。
+
+> [Agent 自有 MCP 配置](https://github.com/stablyai/orca/blob/v1.4.295/docs/site/content/docs/agents/mcp-servers.mdx#L51-L55) · [供外部程序读取的 CLI 输出](https://github.com/stablyai/orca/blob/v1.4.295/docs/site/content/docs/cli/reference.mdx#L36-L44)。
 
 需要无主窗口运行后台插件时，可从桌面包以 `ORCA_SERVE_RUNTIME=electron orca-ide serve` 启动：Electron 会初始化插件服务并注册 RPC，而 `serve` 分支会跳过主窗口。Linux 下需要可用的 X11；若服务继承了无效的 `DISPLAY`，启动前应将其清除，让 Orca 查找或自动启动 Xvfb。切换后端涉及[服务重启](#headless-restart)。
 
