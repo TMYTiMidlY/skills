@@ -35,6 +35,25 @@ sudo xattr -d com.apple.quarantine /Applications/<App>.app
 - `chmod +x`：添加执行权限
 - `xattr -d com.apple.quarantine`：移除 Gatekeeper 隔离标记
 
+## <a id="remote-login-full-disk-access"></a>远程登录与完全磁盘访问
+
+SSH 登录成功后，若枚举下载、文稿、桌面、照片图库、云盘目录或废纸篓返回 `Operation not permitted`，先确认是否需要通过远程登录访问这些受保护路径。macOS 的远程登录面板提供独立的完全磁盘访问开关。建议以已核准的私网和公钥接入，并核实 SSH 的实际可达范围。Windows、Linux 和其他 Mac 上的标准 SSH 客户端均可沿用。 [Apple 远程登录](https://support.apple.com/guide/mac-help/allow-a-remote-computer-to-access-your-mac-mchlp1066/mac)
+
+1. 在 Mac 本机打开 **系统设置 → 通用 → 共享 → 远程登录 ⓘ**。将「允许访问」设为「仅这些用户」，保留维护所需的账户，再启用 **Allow full disk access for remote users**。该开关扩展受准许远程登录的账户访问受保护文件的能力，按维护时段使用。
+2. 从受信客户端用新连接验收。在已有受信主机指纹、可用公钥和 SSH 别名的条件下，执行只读的容量检查。判断目录是否可读时同时检查退出状态和错误，即使 `du` 输出部分大小，后代目录也可能仍被拒绝。
+
+   ```bash
+   ssh -T -o BatchMode=yes -o ControlMaster=no -o ControlPath=none \
+     -o StrictHostKeyChecking=yes -o UpdateHostKeys=no mac-ssh-alias \
+     'du -xsk "$HOME/Downloads" "$HOME/Documents" "$HOME/Desktop" "$HOME/.Trash"'
+   ```
+
+3. 维护结束后退出本次 SSH/SFTP 会话，在同一面板关闭完全磁盘访问。可保留远程登录和账户允许名单。用新会话复测一处原受限目录和一处普通工作目录。使用远程执行工具时，也用其实际连接路径复测。
+
+在 macOS 26.2 的 Apple Silicon 上实测，打开后新的 SSH 与远程执行连接均能枚举此前返回 `EPERM` 的个人目录。Unix 属主、文件模式和 ACL 仍继续生效，由 root 拥有且不可写的日志目录仍需按管理员授权处理。云盘只盘点本地占用时用分配空间，避免将占位文件的逻辑大小当成已下载容量。 [Apple 完全磁盘访问](https://support.apple.com/en-us/149699)
+
+> Apple Silicon 的 macOS 26 及以上版本支持重启后经 SSH 解锁 FileVault，前提是远程登录已启用且启动阶段网络可用。若维护依赖登录后才启动的 VPN，预启动阶段是否可达需要独立验收。 [Apple FileVault SSH 解锁](https://support.apple.com/en-sa/guide/security/sec8447f5049/1/web/1)
+
 ## 外置存储上的 macOS 隐藏文件
 
 macOS 会在插入的 USB/SD 卡/外置硬盘上自动生成多个隐藏文件和目录：
