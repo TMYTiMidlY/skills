@@ -472,9 +472,20 @@ Orca `1.4.288` 会在等待运行结束、取消或到期时给关联卡写入 `
 | Claude Code 结构化 Chat / Bot | 由 Claude Agent SDK 启动 CLI，用 `stream-json` 交换消息。 | [Claude SDK 连接](https://github.com/stablyai/orca/blob/v1.4.283/src/main/claude/claude-stream-json-connection.ts#L102-L136) |
 | Pi 结构化 Chat / Bot | 以 `pi --mode rpc` 启动，通过 Pi RPC 通信。 | [Pi 启动](https://github.com/stablyai/orca/blob/v1.4.283/src/main/pi/rpc/launch/rpc-launch.ts#L176-L185) |
 | Antigravity、Kimi、MiMo 等结构化 Chat / Bot | 通过 ACP（Agent Client Protocol）接入。 | [结构化运行器注册](https://github.com/stablyai/orca/blob/v1.4.283/src/main/runtime/agent-session/installation/structured-agent-runtime-metadata.ts#L161-L210)、[ACP 适配器目录](https://github.com/stablyai/orca/blob/v1.4.283/src/main/acp/launch/acp-launch-registry.ts#L170-L193) |
+| Copilot 结构化 Chat / Bot（v1.4.295） | 启动宿主的 `copilot --acp`，使用标准输入输出交换 ACP 消息；最低 CLI 版本 1.0.88。 | [Copilot ACP 启动规格](https://github.com/stablyai/orca/blob/1ad875527e4b40a29736a93f2be4e288c2febe91/src/main/copilot/copilot-acp-launch-spec.ts) |
 | ZCode 终端窗格 | 从执行宿主 `PATH` 解析 `zcode` 并预检 TUI 能力，待输入框就绪后向 PTY 写入首条提示。 | [ZCode 启动、Hooks 与恢复](zcode.md#orca) |
 
 Windows 上直接打开的普通 WSL 工作区需启用实验性 **WSL distros as hosts**，并将项目加入该宿主后才能使用结构化 Chat；Linux 上若 Antigravity 面板提示缺少 `secret-tool`，安装 `libsecret-tools` 可恢复单账号读取（终端窗格可继续直接运行 `agy`）。
+
+### <a id="copilot-acp"></a>Copilot Chat 的模型目录与设置
+
+Copilot Chat 沿用宿主的 `COPILOT_HOME`（默认 `~/.copilot`），与终端共享原生会话存储。Orca 启动规格主动清除 `COPILOT_ALLOW_ALL`，防止继承的全放行设置与 Chat 面板权限模式冲突。
+
+Orca v1.4.295 的 Copilot 规格将会话启动前的模型发现标为 `unavailable`，因为 Copilot 只在会话中返回套餐允许的模型且不能删除探测会话。真正启动后再检查 `session/new` 的 `models.availableModels` 和 `configOptions` 中的 `model`。
+
+ACP 原生启动读取用户 `settings.json`，其中推理档位、上下文档位、Git 署名、技能与 MCP 等有显式的运行时加载路径，但 TUI 专属设置和 Chat 权限显示不能假定完全一致。禁用会话云端导出与自动 Git 提交署名的具体配置及验收边界见 [Copilot CLI 用户设置](copilot-cli.md#session-export-and-git-attribution)。Copilot 1.0.123 的 `help acp` 还区分人驱动与自动化 ACP 客户端。
+
+> [Orca Copilot 启动与账号绑定](https://github.com/stablyai/orca/blob/1ad875527e4b40a29736a93f2be4e288c2febe91/src/main/copilot/copilot-acp-launch-spec.ts) · Copilot CLI 1.0.123 `help acp`、`help config`、原生包 `cli-main.js` 中的 `user.settings.loadForConfigDir` / `pBn`。
 
 ### <a id="agent-cwd-and-config-home"></a>工作目录与用户级规则
 

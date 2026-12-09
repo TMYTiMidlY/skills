@@ -94,6 +94,28 @@ console.log(s.slice(i-200,i+200).replace(/\s+/g," "));  // 压成一行看上下
 - **读类型面优先看 `copilot-sdk/*.d.ts`**：`types.d.ts`（~60KB）、`client.d.ts`、`session.d.ts` 是没混淆的 TypeScript 声明，比从 `app.js` 反推结构清楚得多。
 
 ---
+## <a id="session-export-and-git-attribution"></a>用户设置：云端会话导出与 Git 提交署名
+
+Copilot CLI 的用户级设置保存在 `$COPILOT_HOME/settings.json`（默认 `~/.copilot/settings.json`）。修改这两个布尔值无需改 bundle，也无需手工覆盖其余设置。以实际启动入口的配置根执行：
+
+```bash
+copilot config remoteExport false
+copilot config includeCoAuthoredBy false
+
+# 回读，两项均应输出 false
+copilot config remoteExport
+copilot config includeCoAuthoredBy
+```
+
+| 设置 | 生效范围 |
+| --- | --- |
+| `remoteExport: false` | 关闭将 CLI 会话历史导出到 GitHub；不会删除之前已经上传的云端副本，也不等于关闭模型 API 或全部遥测。交互 CLI 另支持 `--sync-session=off` 仅覆盖本次运行。 |
+| `includeCoAuthoredBy: false` | 不再指示主 agent 和子 agent 给 Git commit 添加 `Co-authored-by` trailer。它不是 Git 层的强制检查，也不能据此断言所有 PR 文本或已有提交都没有署名。 |
+
+使用原生 `copilot --acp` 的第三方宿主（如 [Orca Chat](orca.md#copilot-acp)）时，ACP 仍读取同一用户级设置。1.0.123 的 `cli-main.js` 中 `user.settings.loadForConfigDir` 与 `pBn` 显式将 `includeCoAuthoredBy` 映射到 `git.coauthorEnabled`。云端导出不能只凭配置文件存在判定：可只读检查对应本地会话 `workspace.yaml` 是否出现 `mc_task_id`、`mc_session_id` 等云端关联字段，并结合日志及实际云端会话记录复核。
+
+> 🔬 Copilot CLI 1.0.123（2026-12-09）：`copilot help config` 列出两项设置，`copilot config` 回读均为 `false`；已观察的 ACP 会话无 `mc_*` 关联字段，但没有以成功完成模型响应后的会话验证云端导出，故该部分不视为端到端验收。
+
 ## Bash 工具
 
 ### Env 黑名单：为何 `git push` 在 agent 里总是 401
