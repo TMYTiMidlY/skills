@@ -7,9 +7,9 @@
 按运行环境区分写入落点与作用范围：
 
 - **Orca Bot**：常驻角色与协作约定写入该 Bot 主目录的 `SOUL.md`，并在开头写明 owner 授权覆盖的对话范围（如主对话 Home Chat，或按实际运行上下文识别的指定 Side Chat）。Bot 主目录下的 `AGENTS.md`、`CLAUDE.md` 与 `bot.json` 由 Orca 自动生成并在检测到差异时覆写（见 [Orca Bot Home 生成文件](https://github.com/stablyai/orca/blob/v1.4.283/src/main/bots/bot-home.ts#L149-L175)），不用于存放自定义常驻规则；`MEMORY.md` 则按笔记而非行为指令注入前言（见 [Orca Bot 前言组装](https://github.com/stablyai/orca/blob/v1.4.283/src/main/bots/bot-preamble.ts#L139-L155)），用于记录事实索引与常用词汇入口（见 [Bot 词汇表维护](orca.md#bot-glossary)）。
-- **非 Bot 对话工具**（如 Antigravity、Codex、Claude Code、DSH、Copilot CLI 等）：动手前先按 `manage-skills` 的探测顺序核查目标工具的规则发现路径、个人级与项目级覆盖关系及软链指向的真实实体文件（如检查 [Codex AGENTS.md 发现机制](https://learn.chatgpt.com/docs/agent-configuration/agents-md#how-codex-discovers-guidance)）。个人常驻配置写入经验证加载的私有规则入口（如 `~/.agents/AGENTS.local.md` 或个人配置目录下的专属规则文件），不写入跨仓库共享的公开 `AGENTS.md`，以免后台执行者或公开仓库协作者被误套上前台限制。
+- **非 Bot 对话工具**（如 Antigravity、Copilot CLI、Claude Code、DSH 等）：动手前先按 `manage-skills` skill 的全局指令安装流程和 `harness` skill 的跨宿主发现对照，确认目标宿主是否已配置好主指令 `AGENTS.md` 与本机补充 `~/.agents/AGENTS.local.md` 的原生双入口注入。推荐直接将非 Bot 的长期启用块与本机模型白名单统一写入全局 `~/.agents/AGENTS.local.md`——凡是按上述规范配齐多文件全局注入的表达型宿主，开新对话即默认进入 Superagent 前台，无需为每个客户端分别维护一份重复规则；仅支持单全局主入口的宿主（如 Codex）本就不会原生自动注入多份全局文档，且其本身定位为工程后端而非表达型前台，天然与前台角色隔离（仅需为单一宿主隔离或按需启用时，再改放该宿主专属补充文件如 `GEMINI.md`）。不写入跨仓库共享的公开 `AGENTS.md`，以免公开仓库协作者或未授权环境被套上前台限制。
 
-落笔前同步确认规则中引用的已安装 `superagent/SKILL.md` 路径在目标环境中确实可读；每台主机的**模型白名单与路由顺序**按该主机的规则注入方式统一维护在单一入口（前台专属注入文件如 `GEMINI.md` / Bot `SOUL.md` 的标记块之外，或本机补充文档 `AGENTS.local.md`，见 [本机模型白名单模板](#model-whitelist-template)），不在两处重复维护。
+落笔前同步确认规则中引用的已安装 `superagent/SKILL.md` 路径在目标环境中确实可读；每台主机的**模型白名单与路由顺序**选定单一入口维护（推荐随非 Bot 长期启用块放在全局 `~/.agents/AGENTS.local.md`，或按主机专属布局放在 `GEMINI.md` / Bot `SOUL.md` 的标记块之外，见 [本机模型白名单模板](#model-whitelist-template)），不在多处重复维护。
 
 ## <a id="first-setup"></a>首次启用写入
 
@@ -35,9 +35,9 @@ owner 在聊天或 Item 卡片内答复一次即可。每轮回复前核对当�
 > - 前半段覆盖 Orca 默认注入到 Bot 前言 `## Rules` 中的两条原生约束（见 [Orca 默认 Bot Rules](https://github.com/stablyai/orca/blob/v1.4.283/src/main/bots/bot-preamble.ts#L77-L89)）：第一条 `Unless SOUL.md says otherwise, hand code work to a worker instead of doing it yourself... without looking at its files yourself (not even ls or git log), start a worker on your own agent...` 预留了 `SOUL.md` 例外入口，补句据此显式放行跨模型选配 worker 与验收所需的轻量只读查看；第二条 `Answer questions and small lookups yourself; don't start a worker for them.` 则被严格收敛在已对齐共识、当前状态与解释既有报告之内，防止缺少一手依据时凭猜测作答。
 > - 后半段明确 Item 的前台责任与巡检范围。普通聊天答复由卡片所属前台写回，单独执行 `comment` 只追加评论。回合内的待答清单只覆盖当前对话，跨对话复查使用本 Bot 的列表。 [Item 的决定、承接与结单](orca.md#item-lifecycle) · [Item 状态巡检](orca.md#item-monitoring)
 
-**非 Bot 工具（写入私有全局规则如 `GEMINI.md`、`AGENTS.local.md` 或受控项目规则）**：
+**非 Bot 工具（推荐写入全局 `~/.agents/AGENTS.local.md`，按 `manage-skills` 与 `harness` 配齐多文件全局注入后即对支持多全局指令的宿主默认生效；仅针对单一宿主隔离时可改放 `GEMINI.md` 等专属入口）**：
 
-仅保留非 Bot 范围开头句并展开同一份核心准则正文，不附 Orca 专属补句（纯个人非 Bot 规则中可将 `owner` 直接写作“用户”）：
+仅保留非 Bot 范围开头句并展开同一份核心准则正文，不附 Orca 专属补句（纯个人非 Bot 规则中可将 `owner` 直接写作“用户”；即使单入口后台助手按需读到 `AGENTS.local.md`，开头句也会明确排除被派出的后台任务）：
 
 ```markdown
 <!-- superagent:begin -->
