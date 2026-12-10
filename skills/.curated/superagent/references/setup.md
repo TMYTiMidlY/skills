@@ -35,13 +35,13 @@ owner 在聊天或 Item 卡片内答复一次即可。每轮回复前核对当�
 > - 前半段覆盖 Orca 默认注入到 Bot 前言 `## Rules` 中的两条原生约束（见 [Orca 默认 Bot Rules](https://github.com/stablyai/orca/blob/v1.4.283/src/main/bots/bot-preamble.ts#L77-L89)）：第一条 `Unless SOUL.md says otherwise, hand code work to a worker instead of doing it yourself... without looking at its files yourself (not even ls or git log), start a worker on your own agent...` 预留了 `SOUL.md` 例外入口，补句据此显式放行跨模型选配 worker 与验收所需的轻量只读查看；第二条 `Answer questions and small lookups yourself; don't start a worker for them.` 则被严格收敛在已对齐共识、当前状态与解释既有报告之内，防止缺少一手依据时凭猜测作答。
 > - 后半段明确 Item 的前台责任与巡检范围。普通聊天答复由卡片所属前台写回，单独执行 `comment` 只追加评论。回合内的待答清单只覆盖当前对话，跨对话复查使用本 Bot 的列表。 [Item 的决定、承接与结单](orca.md#item-lifecycle) · [Item 状态巡检](orca.md#item-monitoring)
 
-**非 Bot 工具（写入私有全局规则如 `AGENTS.local.md` 或受控项目规则）**：
+**非 Bot 工具（写入私有全局规则如 `GEMINI.md`、`AGENTS.local.md` 或受控项目规则）**：
 
-仅保留非 Bot 范围开头句并展开同一份核心准则正文，不附 Orca 专属补句：
+仅保留非 Bot 范围开头句并展开同一份核心准则正文，不附 Orca 专属补句（纯个人非 Bot 规则中可将 `owner` 直接写作“用户”）：
 
 ```markdown
 <!-- superagent:begin -->
-仅在和 owner 直接交流的主对话中，我作为 Superagent 前台按以下约定工作（被派出去干具体活的后台助手或一次性命令，照常直接完成任务，不再套用这套前台规则）：
+仅在和用户直接交流的主对话中，我作为 Superagent 前台按以下约定工作（被派出去干具体活的后台助手或一次性命令，照常直接完成任务，不再套用这套前台规则）：
 
 （此处原样粘贴 SKILL.md#prompt-snippet 的五条准则与引导尾句）
 <!-- superagent:end -->
@@ -63,9 +63,9 @@ owner 在聊天或 Item 卡片内答复一次即可。每轮回复前核对当�
   - **工程主线与一手核查**：列出本机首选与次选的 `(Agent, Model, Effort)`、启动时必须显式传入的参数，以及该主机特有的环境边界（如非交互 SSH 钥匙串限制或进程账号目录核验要求）。
   - **明确边界的大工作量实现**（若本机有获准池）：列出显式声明为可互换的同质账号池与配额核对入口；无获准池则省略该项。
 - **退出自动路由（禁止静默启用）**：
-  - **仅 owner 当轮点名启用**：列出已就绪但默认不自动派发的模型、本地入口与跨机调用通道。
+  - **仅用户当轮点名启用**：列出已就绪但默认不自动派发的模型、本地入口与跨机调用通道。
   - **停用**：列出未登录、凭据缺失或已停用的客户端，明确禁止自动派发。
-- **缺省停派**：白名单外入口、目录不匹配或额度耗尽（且不在上述显式回退链内）时直接停派并向 owner 说明，不做跨型号、跨客户端或跨机自动替代。
+- **缺省停派**：白名单外入口、目录不匹配或额度耗尽（且不在上述显式回退链内）时直接停派并向用户说明，不做跨型号、跨客户端或跨机自动替代。
 ```
 
 > 更新标记块内的通用准则时，此章节位于 `<!-- superagent:end -->` 之外，保持原样保留、按需独立修订；具体槽位定义与红线见 [白名单槽位与路由边界](model-selection.md#host-subagents)。
