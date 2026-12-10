@@ -476,11 +476,11 @@ gemini extensions install https://github.com/github/github-mcp-server
 
 ### <a id="cursor-config-discovery"></a>Cursor
 
-Cursor Editor 与 Cursor CLI 共用 MCP 配置。用户级文件是 `~/.cursor/mcp.json`，项目配置是各目录的 `.cursor/mcp.json`；CLI 会从当前目录向父目录发现配置。Marketplace / plugin、团队分发和 Extension API 还可能动态提供 server，因此文件扫描不是完整清单。
+Cursor Editor 与 Cursor CLI 共用 `~/.cursor/mcp.json`（用户级）与 `.cursor/mcp.json`（项目级）。在 Linux CLI **`2026.12.02-8b70b6c`** 原装命令与组件探针实测中，普通会话与 `cursor-agent mcp list` 均固定将主项目根解析为 `gitTopLevel(cwd) ?? cwd`，仅合并该单项目根的 `.cursor/mcp.json` 与 `~/.cursor/mcp.json`——**不会逐层遍历所有父目录，也不会合并 `--add-dir` 目录中的配置**（传 `--workspace <dir>` 可切换主项目根）。普通会话还会接入插件、团队分发与受策略门控的企业/私有推理配置源，详细边界见 [Cursor 资源发现](cursor.md#discovery)。
 
-`agent mcp list` 显示 server 名、连接状态、配置来源和 transport，`agent mcp list-tools <identifier>` 显示某台 server 的工具与参数；交互态 `/mcp list` 使用同一界面。当前 `agent mcp` 没有 add / remove：新增、改 transport 或删除定义要编辑 `mcp.json`，或在 Cursor 的 Customize 页面操作。`agent mcp enable` / `disable` 改的是本机批准 / 禁用状态，不改 JSON 定义。
+**同名合并与命令面**：项目与用户出现同名 server 时，**项目配置整项替换用户配置**（用户侧的 URL 与 headers 不会混入）。`cursor-agent mcp --help` 提供 `list`、`list-tools`、`login`、`enable`、`disable`，无 `add` / `remove`（增改定义需编辑 `mcp.json` 或在界面操作）；本构建 `cursor-agent mcp list` 输出 server 名与当前状态（如 `not loaded (needs approval)` 或 `Error: Connection failed`），不包含通用的配置来源与 transport 列。
 
-Cursor CLI 文档把配置优先级概括为“project → global → nested”，同时说会自动发现父目录，但没有公开同名 server 横跨多个父目录时的字段合并算法。遇到重名时，以 `agent mcp list` 显示的 configuration source 和实际状态为准，不从文件顺序反推。手改文件后至少用新进程运行 `agent mcp list`；官方没有承诺当前会话热重载配置。更新自定义 server 的实现文件后，官方要求重启 Cursor。
+> 历史早期文档曾将优先级概括为“project → global → nested”并称自动发现父目录；2026-12-11 `cursor.com/docs/cli/mcp.md` 已重定向至新版 [Grok Build Terminal UI MCP 文档](https://docs.grok.com/build/features/mcp-servers)。实际运行行为以当前构建的 `cursor-agent mcp list` 实测为准，修改 JSON 后至少新起进程复核；插件/团队 MCP 与已连会话的热重载仍待验证。
 
 **`github-mcp-server` 官方例子（本机 Docker + OAuth）**：Cursor CLI 没有 `agent mcp add`；上游安装指南要求把下面的 server 项写入 `~/.cursor/mcp.json`，保存后重启 Cursor：
 

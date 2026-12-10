@@ -122,7 +122,7 @@ ln -s "<源 skill 目录的绝对路径>" "<target>/.agents/skills/<name>"
 | [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness/blob/b150a551b8d465e31e418e1b2eaf5e79bbb7d28e/packages/skill/skill-filesystem/README.zh.md#L29-L67) | 是 | 是 |
 | [Codex](https://learn.chatgpt.com/docs/build-skills) | 是 | 是 |
 | [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-skills) | 是 | 是 |
-| [Cursor](https://cursor.com/docs/skills) | 是 | 是 |
+| [Cursor](https://cursor.com/changelog/2-4#skills) | 是（直读 `~/.agents/skills/`，无需另挂 `~/.cursor/skills/`） | 是（CLI 不向上回溯，应置于启动工作区根；项目外链在 `/skill` 菜单会被拦，详见 `harness` skill） |
 | [Amp](https://ampcode.com/docs/customize/skills) | 是 | 是 |
 | [pi](https://github.com/earendil-works/pi/blob/8479bd8/packages/coding-agent/src/core/skills.ts#L295-L306) | 是 | 是 |
 | [Cline](https://github.com/cline/cline/blob/f817e59f698f01487920c00ede2dbecad5c0fa50/apps/vscode/src/core/storage/skill-directories.ts#L1-L41) | 是 | 是 |
@@ -178,7 +178,7 @@ Skills 与主指令分别发现。下表的配置根必须先经过[环境探测
 | [Antigravity CLI](https://antigravity.google/docs/rules) | `~/.gemini/config`，或 `--gemini_dir` 所指目录下的 `config` | 该目录下的 `AGENTS.md`，可与自定义 `GEMINI.md` 并行加载 | 否 |
 | [Amp](https://ampcode.com/docs/customize/agents-md) | `~/.config/amp`，或核实的实际配置根 | 该根下的 `AGENTS.md` | 否 |
 | [pi](https://github.com/earendil-works/pi/blob/8479bd8/packages/coding-agent/src/core/resource-loader.ts#L67-L120) | `~/.pi/agent`，或实际 `PI_CODING_AGENT_DIR` | 该根下的 `AGENTS.md` | 否 |
-| [Cursor](https://cursor.com/docs/rules) | `~/.cursor` 或项目已有的 `.cursor` | 用户规则通过设置管理；项目内可用根目录 `AGENTS.md` | 未列为用户级入口 |
+| [Cursor](https://cursor.com/changelog/cli-jan-08-2026) | `~/.cursor` 或项目已有的 `.cursor` | Desktop 用户规则在设置管理；CLI 从主工作目录向上遍历至 FS 根的 `AGENTS.md`（仅项目位于 `$HOME` 内时才顺带命中 `~/AGENTS.md`，`~/.agents/AGENTS.md` 与 `~/.cursor/AGENTS.md` 均非独立 CLI 用户级入口） | 否（CLI 无独立用户级文件入口） |
 
 用户级安装通用指令统一经 `~/.agents/AGENTS.md` 中转收敛：仅共享主文件 `~/.agents/AGENTS.md` 软链到 `<repo>/AGENTS.md`，其余各已发现配置根按读取能力只保留**唯一一处**兼容入口并统一软链到 `~/.agents/AGENTS.md`，使仓库路径调整时只需维护一处，同时确保每个工具直接读到完整规则且只加载一份：
 
