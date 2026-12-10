@@ -272,6 +272,24 @@ v1.4.283 部署应先验证扫码、发送消息和蜂窝网络后台重连，�
 
 WebSocket 默认端口为 `6768`，占用时可回退，固定监听用 `--port` 和 `--bind`，对外公布连接端点用 `serve --pairing-address` 或 `pair --address`。
 
+### <a id="remote-computer-use-pairing"></a>远程 Computer Use 配对与网络入口
+
+**方向、授权与验收。** 由 A 控制 B 的桌面时，被控主机 B 签发带桌面控制授权的 runtime 链接，调用端 A 导入或原位更新；反向配对仅授予 B 访问 A，不会为 A 控制 B 补授权限。Orca v1.4.295 中 `desktop-control` 在配对时固定写入设备记录：修改系统权限、变更地址或仅签发新链接均不改变既有配对权限；旧配对缺该授权时，即使被控主机本机图形会话、录屏与辅助功能均正常，调用端仍会报 `forbidden`（`needs the 'desktop-control' permission, which this paired client was not granted when it paired`）。`computer capabilities` 仅需 `workspace` 权限、只反映 provider 支持，验收须用已保存的 `--environment <name>` 执行 `computer list-windows` 或 `computer get-app-state`。
+
+**在被控主机重新签发。** 初配未开启桌面控制或无头初配尚未就绪导致旧配对缺权限时，在被控主机本机（本机终端或经授权的远端 shell，以运行 Orca 的用户身份）直接向运行中的实例重签，无需另起 `orca serve` 或重启服务；执行前核对所用版本 `pair --help`（Linux 会话外用 `orca-ide`），并确认被控主机桌面会话、系统权限与 provider 正常：
+
+```bash
+orca pair --environment local --grant-desktop-control --address <客户端可达地址>
+```
+
+**网络入口与手机配对区分。** 签发前先向用户确认内网或公网，已明确选择则沿用。`--address` 仅指定客户端拨号地址，回环绑定服务须经既有认证反代或受保护转发承接：内网直连 LAN、WireGuard、Tailscale 等私网地址；公网复用受保护 TLS / `wss://` 入口并从客户端验证 WebSocket 升级（HTTP `101`），禁止直接公网暴露 Orca 端口（HTTPS 页面可达或重定向到 OAuth 仅验证 HTTP 层）。手机配对见[Orca Mobile 接入](#mobile-pairing)——外网常走 [Orca Cloud Relay](#mobile-relay) 或安全 WSS（见[自有域名直连](#mobile-direct)），同私网/组网也可直连；`--mobile` / `--mobile --relay` 用于手机授权，`--grant-desktop-control` 仅用于另一台 Orca 的 runtime 链接，二者均按网络拓扑选私网或受保护公网。
+
+> 权限与签发：[权限校验与 `desktop-control`](https://github.com/stablyai/orca/blob/v1.4.295/src/main/runtime/rpc/callers/rpc-caller-scope.ts#L38-L87) · [`computer` 方法权限](https://github.com/stablyai/orca/blob/v1.4.295/src/main/runtime/rpc/methods/computer/computer.ts#L32-L101) · [`pair` 标志与属主约束](https://github.com/stablyai/orca/blob/v1.4.295/src/cli/server/pair.ts#L77-L114) · [Remote Servers 文档](https://github.com/stablyai/orca/blob/v1.4.295/docs/site/content/docs/remote-servers.mdx#L287-L300)（在线入口 [orca.dev/docs/remote-servers](https://orca.dev/docs/remote-servers)）。
+
+**客户端原位更新与无头 CLI 限制。** 客户端优先原位 Re-pair 以保留环境 ID、别名与历史（桌面端可在 **Settings → Remote Orca Servers** 重新导入同主机链接）。在 Orca v1.4.295 中，无头 CLI 的 `environment add` 仅支持新增且拒绝覆盖已有主机，删除后重加会更换随机环境 ID，禁止默认删除已保存环境或撤销被控端旧设备。单次 `--pairing-code` 直连成功不等于保存记录已更新；无头 v1.4.295 若须保留原环境 ID，可先保留可恢复状态、核对新链接对应同一主机公钥（重启后 `runtimeId` 可能变化，主机身份以密钥为准）并验证新权限，交换配对票据后调用应用内置的 `updateEnvironmentFromPairingCode` 原位更新（按所用版本核验内部入口，不手改存储文件），最后以原别名复测验收。
+
+> 跟踪与实现：[无头 CLI 刷新已有配对 #52599](https://github.com/stablyai/orca/issues/52599) · [重复主机替换保护](https://github.com/stablyai/orca/blob/v1.4.295/src/shared/remote-runtime/host-store/runtime-environment-pairing-replace-guards.ts#L29-L59) · [新增与 `updateEnvironmentFromPairingCode`](https://github.com/stablyai/orca/blob/v1.4.295/src/shared/remote-runtime/host-store/runtime-environment-store-operations.ts#L65-L204)。
+
 ### <a id="remote-browser-placement"></a>远程工作区的浏览器渲染与出网
 
 Orca Desktop 的 **Settings → Browser → Remote server workspaces** 可选 **This device** 或 **Server (streamed)**。前者由配对桌面的内嵌 Chromium 渲染，网页流量和 DNS 经远端执行宿主。后者在服务端运行浏览器，客户端接收画面。Orca Web 查看受管网页依赖运行时的画面串流能力，桌面本地渲染的标签页留在承载它的 Desktop 上。
