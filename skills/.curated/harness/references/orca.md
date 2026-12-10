@@ -302,6 +302,22 @@ Orca Desktop 的 **Settings → Browser → Remote server workspaces** 可选 **
 
 **现场验证。** 在 Linux Server 运行 Orca v1.4.283 并配对 macOS Desktop 的环境中，对同一 PDF 标签页读取 `navigator.platform` 和 `navigator.userAgent`，确认渲染端是 macOS Electron。连续请求原始 PDF，同时在 Linux 上用 `ss -ntpi` 观察归属于 Orca 进程的代理连接。三次响应的时点和字节增量均对应同一条连接。再让同一标签页与 Linux 上经同一代理的 `curl` 访问同一公网 IP 回显端点，核对回显一致。连接观测验证目标文件流经执行宿主，回显只验证该测点所见的公网出口。
 
+### <a id="remote-file-upload"></a>配对服务器的文件上传路径与体积上限
+
+以下入口、保存位置和大小限制依据 Orca v1.4.295 源码。
+
+| 客户端入口 | 目标位置 | 单文件上限 | 用途与行为 |
+| --- | --- | --- | --- |
+| Orca Mobile 的 **Files → 上传到这里** 或聊天文件选择 | 选中的工作区目录或服务器聊天附件存储 | `18 MiB`（`18,874,368` 字节） | 两个入口都在手机选取与暂存阶段校验大小，超限时界面提示 `18 MB`。 |
+| 桌面客户端的远程工作区右侧 **Files** | 拖入的远程工作区目录 | `2 GiB`（单批总计 `8 GiB`） | 从系统文件管理器把本机文件拖到目标目录即可上传原件。 |
+| 桌面客户端或配对网页版的原生 Chat 回形针 | 服务器聊天附件存储（`agent-session-attachments`） | `50 MiB` | 上传后可在聊天中引用文件。 |
+
+通过 Orca Mobile 向配对服务器原样传输超过单文件上限的文件时，可在本地按该上限分卷上传后再于服务器合并，或改用桌面客户端打开同一远程工作区并拖入右侧 **Files** 目标目录。
+
+> 手机端选取与暂存上限见 [Files 上传错误提示](https://github.com/stablyai/orca/blob/v1.4.295/mobile/src/files/explorer/use-mobile-file-explorer-uploads.tsx#L66-L81)、[原生媒体暂存校验](https://github.com/stablyai/orca/blob/v1.4.295/mobile/src/platform/media-picking/native-media.ts#L144-L170)、[移动端选取上限](https://github.com/stablyai/orca/blob/v1.4.295/mobile/src/platform/media-picking/media-picker-contract.ts#L48-L82)和[字节上限计算](https://github.com/stablyai/orca/blob/v1.4.295/src/shared/clipboard/clipboard-image.ts#L1-L4)。
+> 桌面远程目录导入见 [Files 拖拽导入](https://github.com/stablyai/orca/blob/v1.4.295/src/renderer/src/components/right-sidebar/file-explorer/mutations/useFileExplorerImport.ts#L127-L140)和[远程导入上限](https://github.com/stablyai/orca/blob/v1.4.295/src/main/ipc/runtime-transfers/runtime-import-limits.ts#L1-L3)。
+> 聊天附件上传见[附件存储与上限](https://github.com/stablyai/orca/blob/v1.4.295/src/shared/agent-session/agent-session-attachments.ts#L1-L8)、[桌面端上传校验](https://github.com/stablyai/orca/blob/v1.4.295/src/main/ipc/agent-attachments/agent-session-attachment-upload.ts#L199-L222)和[网页版上传校验](https://github.com/stablyai/orca/blob/v1.4.295/src/renderer/src/web/preload-api/agents/web-agent-session-attachment-upload.ts#L108-L135)。
+
 ## <a id="architecture-and-bots"></a>对象分层、Bot 与编排工作区
 
 ```text
