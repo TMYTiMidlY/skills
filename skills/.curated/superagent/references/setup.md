@@ -9,7 +9,7 @@
 - **Orca Bot**：常驻角色与协作约定写入该 Bot 主目录的 `SOUL.md`，并在开头写明 owner 授权覆盖的对话范围（如主对话 Home Chat，或按实际运行上下文识别的指定 Side Chat）。Bot 主目录下的 `AGENTS.md`、`CLAUDE.md` 与 `bot.json` 由 Orca 自动生成并在检测到差异时覆写（见 [Orca Bot Home 生成文件](https://github.com/stablyai/orca/blob/v1.4.283/src/main/bots/bot-home.ts#L149-L175)），不用于存放自定义常驻规则；`MEMORY.md` 则按笔记而非行为指令注入前言（见 [Orca Bot 前言组装](https://github.com/stablyai/orca/blob/v1.4.283/src/main/bots/bot-preamble.ts#L139-L155)），用于记录事实索引与常用词汇入口（见 [Bot 词汇表维护](orca.md#bot-glossary)）。
 - **非 Bot 对话工具**（如 Antigravity、Codex、Claude Code、DSH、Copilot CLI 等）：动手前先按 `manage-skills` 的探测顺序核查目标工具的规则发现路径、个人级与项目级覆盖关系及软链指向的真实实体文件（如检查 [Codex AGENTS.md 发现机制](https://learn.chatgpt.com/docs/agent-configuration/agents-md#how-codex-discovers-guidance)）。个人常驻配置写入经验证加载的私有规则入口（如 `~/.agents/AGENTS.local.md` 或个人配置目录下的专属规则文件），不写入跨仓库共享的公开 `AGENTS.md`，以免后台执行者或公开仓库协作者被误套上前台限制。
 
-落笔前同步确认规则中引用的已安装 `superagent/SKILL.md` 路径在目标环境中确实可读；具体的账号清单、实时配额与本机路径映射留在各自的本机补充文档中，不在通用前台规则块内重复堆叠。
+落笔前同步确认规则中引用的已安装 `superagent/SKILL.md` 路径在目标环境中确实可读；本机基础环境、服务拓扑与底层账号路径留在 `AGENTS.local.md` 等本机运维文档中，而仅约束 Superagent 前台的**模型白名单与路由顺序**写入前台专属注入文件（如 `GEMINI.md` 或 Bot `SOUL.md`，放在 `<!-- superagent:end -->` 标记块外独立维护，见 [本机模型白名单模板](#model-whitelist-template)），不混入所有后台执行者都会读取的 `AGENTS.local.md`。
 
 ## <a id="first-setup"></a>首次启用写入
 
@@ -48,6 +48,27 @@ owner 在聊天或 Item 卡片内答复一次即可。每轮回复前核对当�
 ```
 
 写入后立即读回目标文件，比对起止标记和其他条文。落盘与会话加载分开验证。若工具只在会话启动时读取规则，开新会话核实。Orca Bot 的运行中结构化对话可在后续回合接收 `SOUL.md` 变更。当轮继续沿用 owner 对该会话的授权。 [Orca 会话规则的变更投递](https://github.com/stablyai/orca/blob/v1.4.283/src/main/bots/bot-turn-context.ts#L181-L204)
+
+## <a id="model-whitelist-template"></a>本机模型白名单模板
+
+每台主机或每个 Orca Bot 的前台模型白名单紧跟在专属注入文件（如非 Bot 前台的 `GEMINI.md`，或 Bot 的 `SOUL.md`）的 `<!-- superagent:end -->` 标记块之后维护，不写入全体后台执行者共享的 `AGENTS.local.md`。
+
+白名单采用固定三段结构，按当前机器实际已验证的入口逐项写实：
+
+```markdown
+## Agent 模型白名单与选型
+
+- **允许默认自动派发（白名单）**：
+  - **文稿表达与视觉**：列出本机首选的 `(Agent, Model, Effort)`；如存在已授权的显式回退链，写明触发条件与优先级顺序。
+  - **工程主线与一手核查**：列出本机首选与次选的 `(Agent, Model, Effort)`、启动时必须显式传入的参数，以及该主机特有的环境边界（如非交互 SSH 钥匙串限制或进程账号目录核验要求）。
+  - **明确边界的大工作量实现**（若本机有获准池）：列出显式声明为可互换的同质账号池与配额核对入口；无获准池则省略该项。
+- **退出自动路由（禁止静默启用）**：
+  - **仅 owner 当轮点名启用**：列出已就绪但默认不自动派发的模型、本地入口与跨机调用通道。
+  - **停用**：列出未登录、凭据缺失或已停用的客户端，明确禁止自动派发。
+- **缺省停派**：白名单外入口、目录不匹配或额度耗尽（且不在上述显式回退链内）时直接停派并向 owner 说明，不做跨型号、跨客户端或跨机自动替代。
+```
+
+> 更新标记块内的通用准则时，此章节位于 `<!-- superagent:end -->` 之外，保持原样保留、按需独立修订；具体槽位定义与红线见 [白名单槽位与路由边界](model-selection.md#host-subagents)。
 
 ## <a id="legacy-rules"></a>旧规则迁移
 
