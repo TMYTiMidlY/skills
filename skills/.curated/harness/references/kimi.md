@@ -80,8 +80,8 @@ key = "oauth/kimi-code"
 
 `providers.<name>.type` 决定协议实现；`type = "kimi"` 是 **OpenAI 兼容**协议，同时用于「Kimi Code 托管服务」与「Kimi 开放平台 API key」📄。
 
-- **凭证优先级**：`api_key` 直接字段 > `[providers.<name>.env]` 子表里的 key > 两者都无则启动报错。**CLI 不读 shell 环境变量当凭证**——`export KIMI_API_KEY=…` 不会被任何 provider 认领，必须写进 `config.toml`。唯一例外是 `KIMI_MODEL_*` 家族（见 [no-oauth](#no-oauth)）📄。
-  > 📄 [providers.md](https://moonshotai.github.io/kimi-code/en/configuration/providers.md) "Credential priority"、[env-vars.md](https://moonshotai.github.io/kimi-code/en/configuration/env-vars.md)（docs 站为滚动 `en/`，此处记其口径）。
+- **凭证优先级**：`0.27.0` 为 `api_key` 直接字段 > `[providers.<name>.env]` 子表里的 key > 两者都无则启动报错，**不自动读取未声明的 shell 环境变量**（`export KIMI_API_KEY=…` 不会被 provider 认领）。`2.8.1` 起在 `[providers.<name>]` 新增显式 **`api_key_env`** 字段（与 `api_key`、`oauth` 互斥），用于按变量名读取子进程环境中的 Key；多供应商配置与 Orca Chat 实测见 [Kimi Code 多 Key 配置](accounts-models.md#kimi-code)。临时合成 provider 另可用 `KIMI_MODEL_*` 家族（见 [no-oauth](#no-oauth)）📄。
+  > 📄 [providers.md](https://moonshotai.github.io/kimi-code/en/configuration/providers.md) "Credential priority"、[env-vars.md](https://moonshotai.github.io/kimi-code/en/configuration/env-vars.md)（滚动文档），以及 [2.8.1 配置参考](https://github.com/MoonshotAI/kimi-code/blob/62402f173c5a838a1c1f8fa263b637a22486fa39/docs/en/configuration/config-files.md#L121-L174)。
 
 - **两个 base_url 千万别混**（同名相近、账号体系不同）📄：
   | 变量 | 默认值 | 用途 |
@@ -197,7 +197,7 @@ default_effort  = "high"
 
 `provider list` 会显示该 provider `source=inline`（静态 key），托管那个仍 `source=oauth`。`doctor` 校验通过、无 env 覆盖的 `kimi -p` 能跑通即生效 🔬。key 是明文存 `config.toml`，建议 `chmod 600`。
 
-**做法（临时、不落 config）**：`KIMI_MODEL_*` 环境变量家族是**唯一从 shell 读凭证**的通道，内存合成一个临时 provider/model、优先于 `default_model`📄：
+**做法（临时、不落 config）**：不改动 `config.toml` 时，`KIMI_MODEL_*` 环境变量家族可在内存中合成临时 provider/model、优先于 `default_model`（若需持久配置但避免明文落盘，`2.8.1+` 可改用 `api_key_env`，见 [Kimi Code 多 Key 配置](accounts-models.md#kimi-code)）📄：
 
 ```sh
 KIMI_MODEL_NAME=k3 KIMI_MODEL_PROVIDER_TYPE=kimi \

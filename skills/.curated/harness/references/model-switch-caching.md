@@ -8,7 +8,7 @@
 
 Claude Code 的 `opusplan` 模式：plan 阶段用 Opus，exec 阶段用 Sonnet，自动切换。两个问题：反复切换时上下文缓存（prompt caching）能否被复用？以及为什么 `opusplan` 下 Opus 被限制为 200k 上下文。
 
-## 缓存跨模型复用的可能性
+## <a id="cache-reuse"></a>缓存跨模型复用的可能性
 
 **不能，且这是物理层面的根本限制。**
 

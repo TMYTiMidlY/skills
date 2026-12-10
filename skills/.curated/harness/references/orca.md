@@ -554,7 +554,7 @@ orca agent launch --agent copilot --surface chat --model gemini-4-neon
 
 **结构化 Chat / Bot。** Orca 显式启动的 `codex app-server` 不接受交互启动用的 `--no-daemon`。让包装器在处理 `app-server` 子命令时跳过这个参数，并保留标准输出给协议帧，就能兼容这两类启动方式。包装器若自行覆盖 `CODEX_HOME`，Orca 跟踪的账号、模型或会话归属仍可能与子进程实际使用的目录不同。
 
-> [Orca 终端的隔离条件](https://github.com/stablyai/orca/blob/v1.4.283/src/main/pty/shell-startup/codex-no-daemon-launch-command.ts#L26-L90)、[结构化会话账号目录](https://github.com/stablyai/orca/blob/v1.4.283/src/main/runtime/agent-session/environment/structured-agent-account-home.ts#L49-L97)、[Codex 守护进程与多账号目录](codex.md#app-server-routing)。
+> [Orca 终端的隔离条件](https://github.com/stablyai/orca/blob/v1.4.283/src/main/pty/shell-startup/codex-no-daemon-launch-command.ts#L26-L90)、[结构化会话账号目录](https://github.com/stablyai/orca/blob/v1.4.283/src/main/runtime/agent-session/environment/structured-agent-account-home.ts#L49-L97)、[Codex 守护进程与多账号目录](codex.md#app-server-routing)；跨 Agent 的 Orca Chat 与命令行模型选型对照见 [多账号与多模型控制](accounts-models.md#orca-chat)。
 
 **OpenAI Codex OAuth 账号。** 宿主的 **System default** 通常直接使用 `~/.codex`。使用文件存储时，Orca 启动的 Codex 与同一用户的默认 CLI 共享 `auth.json`，可以在刷新前重读对方已写入的新凭据，两个进程同时提交刷新请求时仍可能冲突。将同一登录态复制到两个独立存储后，一方轮换 `refresh_token`，另一方仍可能持旧令牌，刷新时被拒。Orca 检测到自定义 `CODEX_HOME` 时，System default 走 `codex-runtime-home/home/` 兼容镜像，凭据以文件复制并按归属和同步基线有条件地回写。仍在运行的旧镜像窗格另有兼容同步。
 

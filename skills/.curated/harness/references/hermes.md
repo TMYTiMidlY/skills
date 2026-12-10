@@ -279,7 +279,7 @@ persistent=true 下，cleanup 后容器进程终止但 sandbox 目录保留在�
 
 cleanup 对用户通常**透明**：下次 terminal 命令来了 hermes 静默起新容器，用户只会发现 `hostname` 变了、之前 apt install 的包不在了。
 
-### Session 级 backend 隔离：走 profile，不要走环境变量
+### <a id="profiles"></a>Session 级 backend 隔离：走 profile，不要走环境变量
 
 想“让某些 session 跑在远端 backend，主对话/默认 profile 保持 local”，**唯一正确的做法是建独立 profile**：
 
@@ -331,7 +331,7 @@ Hermes 自己不做 agent 发现，完全**继承父进程环境变量**。
 - 私钥**没 passphrase** 时，Hermes SSH backend 靠 `-i $TERMINAL_SSH_KEY` 直读 key 文件即可连通，agent 有没有都无所谓；验证方法：`SSH_AUTH_SOCK= ssh -o BatchMode=yes -o IdentitiesOnly=yes -i <key> <host> true`，返回 0 表示没 passphrase。
 - key 有 passphrase 时，上面的继承链才真正关键，systemd 场景必须补 `Environment=` 或 `EnvironmentFile=`。
 
-## Provider 实测记录
+## <a id="provider-configuration"></a>Provider 实测记录
 
 ### MiniMax Coding Plan（`minimax-cn`）
 

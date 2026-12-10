@@ -1088,7 +1088,7 @@ Codex 随附的 `imagegen` skill 还包含公共 API 调用脚本。这个 fallb
 
 ## <a id="cc-switch-multi-account"></a>多账号目录与共享会话
 
-不同账号使用独立 `CODEX_HOME`、认证和后台；设置及本地历史是否共享另行决定。Codex 原生支持这种隔离，不需要像只支持整个 `HOME` 隔离的程序那样同时改变 Git、SSH 等工具的家目录。账号可以按[原生目录的直接初始化](#native-account-initialize)一步建齐，也可以用 cc-switch 初始化后采用原生入口，或按[原生目录迁移](#native-account-migration)从既有目录迁出。
+不同账号使用独立 `CODEX_HOME`、认证和后台；设置及本地历史是否共享另行决定。Codex 原生支持这种隔离，不需要像只支持整个 `HOME` 隔离的程序那样同时改变 Git、SSH 等工具的家目录。账号可以按[原生目录的直接初始化](#native-account-initialize)一步建齐，也可以用 cc-switch 初始化后采用原生入口，或按[原生目录迁移](#native-account-migration)从既有目录迁出；多供应商模型目录、线程绑定与跨宿主对照见 [多账号与多模型控制](accounts-models.md#codex)。
 
 下列 cc-switch 初始化流程使用 [SaladDay/cc-switch-cli](https://github.com/SaladDay/cc-switch-cli/tree/v5.11.1)，不是同名桌面客户端；于 2026-10-22 在 Linux / WSL、cc-switch `5.11.1`、Codex `0.163.0` 下实测，其他版本先核对 `--help`。后台选择与兼容恢复另按本文 `0.165.0` 的版本说明。
 

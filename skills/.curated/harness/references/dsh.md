@@ -362,7 +362,7 @@ Web 输入区旁的统计描述**当前 Session 的完整已记录历史**。主
 
 这些能力在实现上仍是 Plugin，但本节只讲部署者和使用者看到的行为。对应 package 的开发模式会在开发篇作为 Tool、Provider 或协议驱动案例出现。
 
-### 模型配置
+### <a id="model-configuration"></a>模型配置
 
 Web 的 **Settings → Models** 可以配置 DeepSeek、已安装 catalog provider 和自定义兼容端点。Settings 只保存 credential reference；密钥写入 `$DSH_HOME/.credentials.yaml`，页面读回的是脱敏描述而不是明文。
 
