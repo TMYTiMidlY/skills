@@ -472,20 +472,38 @@ Orca `1.4.288` 会在等待运行结束、取消或到期时给关联卡写入 `
 | Claude Code 结构化 Chat / Bot | 由 Claude Agent SDK 启动 CLI，用 `stream-json` 交换消息。 | [Claude SDK 连接](https://github.com/stablyai/orca/blob/v1.4.283/src/main/claude/claude-stream-json-connection.ts#L102-L136) |
 | Pi 结构化 Chat / Bot | 以 `pi --mode rpc` 启动，通过 Pi RPC 通信。 | [Pi 启动](https://github.com/stablyai/orca/blob/v1.4.283/src/main/pi/rpc/launch/rpc-launch.ts#L176-L185) |
 | Antigravity、Kimi、MiMo 等结构化 Chat / Bot | 通过 ACP（Agent Client Protocol）接入。 | [结构化运行器注册](https://github.com/stablyai/orca/blob/v1.4.283/src/main/runtime/agent-session/installation/structured-agent-runtime-metadata.ts#L161-L210)、[ACP 适配器目录](https://github.com/stablyai/orca/blob/v1.4.283/src/main/acp/launch/acp-launch-registry.ts#L170-L193) |
-| Copilot 结构化 Chat / Bot（v1.4.295） | 启动宿主的 `copilot --acp`，使用标准输入输出交换 ACP 消息；最低 CLI 版本 1.0.88。 | [Copilot ACP 启动规格](https://github.com/stablyai/orca/blob/1ad875527e4b40a29736a93f2be4e288c2febe91/src/main/copilot/copilot-acp-launch-spec.ts) |
+| Copilot 结构化 Chat / Bot（v1.4.295） | 启动宿主的 `copilot --acp`，使用标准输入输出交换 ACP 消息；最低 CLI 版本 `1.0.88`。 | [Copilot ACP 启动规格](https://github.com/stablyai/orca/blob/v1.4.295/src/main/copilot/copilot-acp-launch-spec.ts#L30-L67) |
 | ZCode 终端窗格 | 从执行宿主 `PATH` 解析 `zcode` 并预检 TUI 能力，待输入框就绪后向 PTY 写入首条提示。 | [ZCode 启动、Hooks 与恢复](zcode.md#orca) |
 
 Windows 上直接打开的普通 WSL 工作区需启用实验性 **WSL distros as hosts**，并将项目加入该宿主后才能使用结构化 Chat；Linux 上若 Antigravity 面板提示缺少 `secret-tool`，安装 `libsecret-tools` 可恢复单账号读取（终端窗格可继续直接运行 `agy`）。
 
-### <a id="copilot-acp"></a>Copilot Chat 的模型目录与设置
+### <a id="copilot-acp"></a>Copilot Chat 接入、用量路径与模型选择
 
-Copilot Chat 沿用宿主的 `COPILOT_HOME`（默认 `~/.copilot`），与终端共享原生会话存储。Orca 启动规格主动清除 `COPILOT_ALLOW_ALL`，防止继承的全放行设置与 Chat 面板权限模式冲突。
+**Chat 运行路径与启动环境。** Orca 原生 Chat 启动宿主的 `copilot --acp` 并通过标准输入输出交换 ACP 消息；普通终端窗格中的 Copilot CLI 走交互终端，不经过 ACP。Chat 沿用宿主的 `COPILOT_HOME`（默认 `~/.copilot`），与终端共享原生会话存储，并将按 Agent 配置的启动环境注入 `copilot --acp` 子进程；同时，v1.4.295 启动规格会主动清除 `COPILOT_ALLOW_ALL` 与 `COPILOT_ASSISTED_APPROVAL`，防止继承的权限放行环境变量影响 Chat 面板权限模式或中止 ACP 启动。在 Linux 宿主实测（Orca `1.4.295`、Copilot CLI `1.0.123`），按既有启动设置新建的 Chat 可列出 21 个模型及 `Auto` 并收到实际模型回复；验证 Copilot Chat 连通性应以新建会话的模型列表与实际回复为准，不以 Accounts 页状态替代。
 
-Orca v1.4.295 的 Copilot 规格将会话启动前的模型发现标为 `unavailable`，因为 Copilot 只在会话中返回套餐允许的模型且不能删除探测会话。真正启动后再检查 `session/new` 的 `models.availableModels` 和 `configOptions` 中的 `model`。
+> [Copilot ACP 启动规格与环境清理](https://github.com/stablyai/orca/blob/v1.4.295/src/main/copilot/copilot-acp-launch-spec.ts#L30-L58) · [ACP 启动环境合并](https://github.com/stablyai/orca/blob/v1.4.295/src/main/acp/launch/acp-structured-launch-resolution.ts#L146-L167)。Copilot CLI 最低支持 `1.0.88`，`1.0.119+` 通过 ACP `allow_all` 选项区分 `off` / `auto` / `on` 权限模式，旧版（`1.0.88–1.0.118`）回退到逐请求审批。
 
-ACP 原生启动读取用户 `settings.json`，其中推理档位、上下文档位、Git 署名、技能与 MCP 等有显式的运行时加载路径，但 TUI 专属设置和 Chat 权限显示不能假定完全一致。禁用会话云端导出与自动 Git 提交署名的具体配置及验收边界见 [Copilot CLI 用户设置](copilot-cli.md#session-export-and-git-attribution)。Copilot 1.0.123 的 `help acp` 还区分人驱动与自动化 ACP 客户端。
+**Accounts 用量与 Chat 认证边界。** 设置里的 **Accounts → GitHub Copilot** 属于 AI 额度面板，与 Copilot Chat 启动和认证是两条独立路径，不读取 Copilot Chat 的 Agent 启动环境。宿主端通过读取 Copilot CLI 的非凭据登录元数据（`config.json` 中的 `lastLoggedInUser`、`loggedInUsers` 或 `logged_in_users`）或满足条件的 CLI 缓存 `copilot-user-cache.json` 识别登录身份；额度解析优先经 `gh` 查询并核对同一登录身份，否则在缓存有效时回退到同身份的 `copilot-user-cache.json`。页面中关于令牌的说明仅描述这套额度查询路径的实现，与 Copilot Chat 的启动认证无关。
 
-> [Orca Copilot 启动与账号绑定](https://github.com/stablyai/orca/blob/1ad875527e4b40a29736a93f2be4e288c2febe91/src/main/copilot/copilot-acp-launch-spec.ts) · Copilot CLI 1.0.123 `help acp`、`help config`、原生包 `cli-main.js` 中的 `user.settings.loadForConfigDir` / `pBn`。
+在网页配对客户端中，账号详情接口直接返回 `signedIn: false` 及仅限宿主读取的提示（界面会同时提示未在此电脑上找到 Copilot CLI 登录信息，以及登录详情仅可在运行 Orca 的电脑上读取），不向宿主查询 CLI 登录详情；这只是网页账号详情页的显示限制，不影响宿主上的 Copilot Chat 正常回复。网页端的额度刷新另经宿主的 `rateLimits` 快照路径完成，网页账号详情的受限提示仅作用于登录详情显示，不意味着网页客户端无法显示 Copilot 额度。
+
+> [CLI 登录元数据读取](https://github.com/stablyai/orca/blob/v1.4.295/src/main/rate-limits/providers/copilot/copilot-cli-config.ts#L130-L158) · [CLI 用户缓存校验](https://github.com/stablyai/orca/blob/v1.4.295/src/main/rate-limits/providers/copilot/copilot-cli-config.ts#L160-L219) · [用量解析与 `gh` 身份核对](https://github.com/stablyai/orca/blob/v1.4.295/src/main/rate-limits/providers/copilot/copilot-fetcher.ts#L115-L280) · [本地账号状态读取](https://github.com/stablyai/orca/blob/v1.4.295/src/main/rate-limits/providers/copilot/copilot-fetcher.ts#L282-L310) · [网页账号详情的 host-only 返回](https://github.com/stablyai/orca/blob/v1.4.295/src/renderer/src/web/preload-api/agents/web-agent-accounts-api.ts#L92-L109) · [网页额度快照刷新路径](https://github.com/stablyai/orca/blob/v1.4.295/src/renderer/src/web/preload-api/agents/web-rate-limits-api.ts#L152-L215)。
+
+**模型发现与启动示例。** Copilot 仅在会话内返回套餐允许的模型且不支持通过 ACP 删除会话，因此 Orca `v1.4.295` 采用按需探测策略：在私有临时目录中拉起探测会话读取可用模型，退出后清理该会话文件。
+
+在已登记的工作区中，可直接通过 Orca CLI 启动指定模型的 Copilot Chat（`agent launch` 的通用语义、工作区选择器、回退与重试选项由版本匹配的官方 `orca-cli` skill 维护，可通过 `orca skills get orca-cli` 读取，索引见[Orca 内置指南](#bundled-skill-guides)）：
+
+```bash
+orca agent launch --agent copilot --surface chat --model gemini-4-neon
+```
+
+这里的 `--model` 属于 Orca 会话级选项，由 CLI 写入会话启动选项并在发送首条消息前经 ACP 应用到该会话；聊天界面内也可直接通过模型菜单切换。在 Linux 宿主实测（Orca `1.4.295`、Copilot CLI `1.0.123`），以 `--model` 指定受支持模型启动 Chat 时，已从 Copilot 回复日志确认实际按指定模型响应，随首条消息经 Orca 会话接口提交其他受支持模型同样生效。相对地，**Settings → Agents → GitHub Copilot → Arguments** 中的 `--model` 会被 `v1.4.295` 的 Copilot ACP 参数过滤器连同其取值一并丢弃，与 `orca agent launch --model` 语义不同。同环境实测中，未指定模型的空白新会话及直接运行 `copilot --acp` 对照均未沿用 Copilot TUI 保存的默认模型，这属于空白 ACP 会话的默认行为，不表示显式指定的模型会被覆盖。
+
+> [按需私有目录模型发现](https://github.com/stablyai/orca/blob/v1.4.295/src/main/copilot/copilot-acp-launch-spec.ts#L59-L67) · [CLI 组装会话模型选项](https://github.com/stablyai/orca/blob/v1.4.295/src/cli/agents/agent-launch-request.ts#L72-L107) · [发首条消息前应用 ACP 选项](https://github.com/stablyai/orca/blob/v1.4.295/src/main/acp/session/acp-structured-session-adapter.ts#L149-L172) · [Copilot ACP 参数白名单与 `--model` 丢弃](https://github.com/stablyai/orca/blob/v1.4.295/src/main/copilot/copilot-acp-user-launch-args.ts#L5-L69)（[过滤逻辑](https://github.com/stablyai/orca/blob/v1.4.295/src/main/copilot/copilot-acp-user-launch-args.ts#L99-L125)）。
+
+**用户设置与协议边界。** ACP 原生启动仍读取用户级 `settings.json`，其中推理档位、上下文档位、Git 署名、技能与 MCP 等有显式的运行时加载路径，但 TUI 专属设置和 Chat 权限显示需分别核对，不能假定完全一致。禁用会话云端导出与自动 Git 提交署名的具体配置及验收边界见 [Copilot CLI 用户设置](copilot-cli.md#session-export-and-git-attribution)。Copilot CLI `1.0.123` 的 `help acp` 还区分人驱动与自动化 ACP 客户端。
+
+> 来源：Copilot CLI `1.0.123` 的 `help acp`、`help config` 及原生包 `cli-main.js` 中的 `user.settings.loadForConfigDir` / `pBn`。
 
 ### <a id="agent-cwd-and-config-home"></a>工作目录与用户级规则
 
