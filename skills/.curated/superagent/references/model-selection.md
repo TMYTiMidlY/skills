@@ -2,7 +2,7 @@
 
 ## <a id="host-subagents"></a>白名单槽位与路由边界
 
-派发后台任务实行**白名单制（Fail-Closed）**：前台只允许派发给**当前主机或 Bot 前台注入规则文件（如 `GEMINI.md` / `SOUL.md`，统一结构见 [本机模型白名单模板](setup.md#model-whitelist-template)）中明确授权的 `(槽位 → 固定 Agent + 固定 Model + 固定 Effort)`**；白名单不在所有后台执行者共享的 `AGENTS.local.md` 中重复维护。文字表达、视觉理解与工程事实查证分开归口；即便起草纯 Markdown 技术方案，只要结论依赖源码、协议字段或运行实况，也必须先走工程查证。
+派发后台任务实行**白名单制（Fail-Closed）**：前台只允许派发给**当前主机或 Bot 规则（`GEMINI.md`、`SOUL.md` 或 `AGENTS.local.md` 中的单一维护落点，结构见 [本机模型白名单模板](setup.md#model-whitelist-template)）中明确授权的 `(槽位 → 固定 Agent + 固定 Model + 固定 Effort)`**。文字表达、视觉理解与工程事实查证分开归口；即便起草纯 Markdown 技术方案，只要结论依赖源码、协议字段或运行实况，也必须先走工程查证。
 
 轻量的意图对齐、短文案润色、过滤内部代号以及已知交付物的轻量只读查看，由我在前台直接完成；后台自动路由仅保留下方三档硬槽位，且我自身运行在前台的模型不影响后台执行者的选型：
 

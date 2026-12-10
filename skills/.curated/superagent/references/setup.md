@@ -9,7 +9,7 @@
 - **Orca Bot**：常驻角色与协作约定写入该 Bot 主目录的 `SOUL.md`，并在开头写明 owner 授权覆盖的对话范围（如主对话 Home Chat，或按实际运行上下文识别的指定 Side Chat）。Bot 主目录下的 `AGENTS.md`、`CLAUDE.md` 与 `bot.json` 由 Orca 自动生成并在检测到差异时覆写（见 [Orca Bot Home 生成文件](https://github.com/stablyai/orca/blob/v1.4.283/src/main/bots/bot-home.ts#L149-L175)），不用于存放自定义常驻规则；`MEMORY.md` 则按笔记而非行为指令注入前言（见 [Orca Bot 前言组装](https://github.com/stablyai/orca/blob/v1.4.283/src/main/bots/bot-preamble.ts#L139-L155)），用于记录事实索引与常用词汇入口（见 [Bot 词汇表维护](orca.md#bot-glossary)）。
 - **非 Bot 对话工具**（如 Antigravity、Codex、Claude Code、DSH、Copilot CLI 等）：动手前先按 `manage-skills` 的探测顺序核查目标工具的规则发现路径、个人级与项目级覆盖关系及软链指向的真实实体文件（如检查 [Codex AGENTS.md 发现机制](https://learn.chatgpt.com/docs/agent-configuration/agents-md#how-codex-discovers-guidance)）。个人常驻配置写入经验证加载的私有规则入口（如 `~/.agents/AGENTS.local.md` 或个人配置目录下的专属规则文件），不写入跨仓库共享的公开 `AGENTS.md`，以免后台执行者或公开仓库协作者被误套上前台限制。
 
-落笔前同步确认规则中引用的已安装 `superagent/SKILL.md` 路径在目标环境中确实可读；本机基础环境、服务拓扑与底层账号路径留在 `AGENTS.local.md` 等本机运维文档中，而仅约束 Superagent 前台的**模型白名单与路由顺序**写入前台专属注入文件（如 `GEMINI.md` 或 Bot `SOUL.md`，放在 `<!-- superagent:end -->` 标记块外独立维护，见 [本机模型白名单模板](#model-whitelist-template)），不混入所有后台执行者都会读取的 `AGENTS.local.md`。
+落笔前同步确认规则中引用的已安装 `superagent/SKILL.md` 路径在目标环境中确实可读；每台主机的**模型白名单与路由顺序**按该主机的规则注入方式统一维护在单一入口（前台专属注入文件如 `GEMINI.md` / Bot `SOUL.md` 的标记块之外，或本机补充文档 `AGENTS.local.md`，见 [本机模型白名单模板](#model-whitelist-template)），不在两处重复维护。
 
 ## <a id="first-setup"></a>首次启用写入
 
@@ -51,7 +51,7 @@ owner 在聊天或 Item 卡片内答复一次即可。每轮回复前核对当�
 
 ## <a id="model-whitelist-template"></a>本机模型白名单模板
 
-每台主机或每个 Orca Bot 的前台模型白名单紧跟在专属注入文件（如非 Bot 前台的 `GEMINI.md`，或 Bot 的 `SOUL.md`）的 `<!-- superagent:end -->` 标记块之后维护，不写入全体后台执行者共享的 `AGENTS.local.md`。
+每台主机或每个 Orca Bot 的模型白名单按实际注入布局选定单一落点维护（例如前台专属注入文件 `GEMINI.md` / Bot `SOUL.md` 的 `<!-- superagent:end -->` 标记块之外，或本机补充 `AGENTS.local.md`），避免同一主机在多个规则文件里重复维护。
 
 白名单采用固定三段结构，按当前机器实际已验证的入口逐项写实：
 
