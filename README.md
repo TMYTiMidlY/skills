@@ -20,7 +20,6 @@
 | `docker-maintenance` | 受限 Docker 容器的环境探测、只读挂载处理、工具安装与无浏览器认证 |
 | `mess` | 按症状检索并沉淀疑难杂症的复现、根因与可靠解法 |
 | `dredge-up` | 跨工具的会话收尾盘点；确认会话来源，回读原始对话并核对状态，找回遗漏的承诺 |
-| `browser-use` | 网页自动化、登录态复用及嵌入数据提取，按任务组合浏览器、直接 HTTP 与文件格式解析工具 |
 | `reversing` | 移动端应用、游戏与桌面客户端的逆向取证：规则和数据还原、设备侧取数、原生保护与诊断上报；区分静态能力、配置启用和实际行为 |
 
 ### 嫁接自其他仓库
@@ -106,6 +105,7 @@
 - [plan](skills/.legacy/plan/README.md)
 - [wechat-clawbot](skills/.legacy/wechat-clawbot/README.md)
 - [docs-writer](skills/.legacy/docs-writer/README.md)
+- [browser-use](skills/.legacy/browser-use/README.md)（2026-12-13 归档）
 
 ### 外部 Skill 的适配规则
 

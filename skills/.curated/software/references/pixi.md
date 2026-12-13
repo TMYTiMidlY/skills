@@ -2,7 +2,7 @@
 
 [pixi](https://pixi.sh/) 使用笔记。本篇只讲 **pixi 自身的操作模型**——全局环境怎么组织、命令怎么被暴露出来、升级 / 查包 / 临时跑各用什么。下面的说法据本机实测，版本 `pixi 0.65.0`（2026-08-01）。
 
-具体踩坑另有出处：`pixi global install go` 的 cgo 编译器坑见 [go.md](go.md#cgo-pitfall)；pixi 在包管理器全景里的定位与 conda / uv 的分工见 [package-managers.md](package-managers.md#env-manager)；用 pixi 补齐用户态系统库（`LD_LIBRARY_PATH`、`pixi exec` 临时跑、pixi 项目 `[pypi-dependencies]` 三种方案）见 `browser-use` skill 的浏览器依赖章节。
+`pixi global install go` 的 cgo 编译器问题见 [go.md](go.md#cgo-pitfall)。pixi 与 conda、uv 的分工见 [package-managers.md](package-managers.md#env-manager)。用 pixi 补齐用户态系统库的示例见 [Camoufox 归档资料](../../../.legacy/browser-use/references/camoufox.md)。
 
 ## `pixi global` 是清单驱动的
 

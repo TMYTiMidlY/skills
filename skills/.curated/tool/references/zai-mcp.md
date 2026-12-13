@@ -17,7 +17,7 @@ Z.ai 为 GLM Coding Plan 提供 Vision、Web Search、Web Reader、Zread MCP。�
 
 Vision 的云请求路径由 [0.1.5 环境配置](https://unpkg.com/@z_ai/mcp-server@0.1.5/build/core/environment.js)、[文件处理](https://unpkg.com/@z_ai/mcp-server@0.1.5/build/core/file-service.js)和[请求实现](https://unpkg.com/@z_ai/mcp-server@0.1.5/build/core/chat-service.js)共同证实；“Local MCP”描述进程位置，不是数据驻留或离线推理承诺。
 
-搜索用于发现来源，Reader 用于核实来源全文；仓库知识可用 Zread 快速定位，精确版本的源码判断再通过 Git 或平台 API 按 tag/commit 复核。需要浏览器交互、复用登录态或下载当前身份可见文件时转 `browser-use` skill；本地仓库与 Git 历史操作转 `git` skill。
+搜索用于发现来源，Reader 用于核实来源全文。仓库知识可用 Zread 快速定位，精确版本的源码判断再通过 Git 或平台 API 按 tag/commit 复核。需要复用登录态时，使用对应浏览器的工具。操作 Orca 内置浏览器时使用 `orca-cli` skill。本地仓库与 Git 历史操作转 `git` skill。
 
 ## <a id="identity-quota"></a>身份与套餐额度
 
