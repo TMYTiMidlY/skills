@@ -1,4 +1,12 @@
 {
+  "stringers": {
+    "repo": "komako-workshop/stringers",
+    "path": "skills/stringers",
+    "branch": "main",
+    "synced_commit": "00db918",
+    "synced_date": "2026-12-14T02:03:41Z",
+    "description": "移动应用 UI 与动效、引导和付费墙、广告与市场分析、商店截图与 ASO、提审预检及开源设计技能比较"
+  },
   "openai-cli": {
     "repo": "openai/openai-cli",
     "path": "skills/openai-cli",

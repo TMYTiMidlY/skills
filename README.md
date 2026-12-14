@@ -28,6 +28,7 @@
 | --- | --- | --- |
 | `qiuzhi-skill-creator` | [秋芝2046](https://space.bilibili.com/385670211) | 交互式引导创建新的 skill |
 | `upstream` | [NightGlow0826](https://github.com/NightGlow0826) | 把本地取证压缩成 handoff 交给网页版 Pro 模型做深度规划 / 架构评审，回来后本地继续执行与验证 |<!-- skills-table:begin -->
+| `stringers` | [komako-workshop/stringers](https://github.com/komako-workshop/stringers) | 移动应用 UI 与动效、引导和付费墙、广告与市场分析、商店截图与 ASO、提审预检及开源设计技能比较 |
 | `openai-cli` | [openai/openai-cli](https://github.com/openai/openai-cli) | OpenAI 官方 CLI，调用 API 生成图片、转录音频、上传文件、处理批量任务和导出数据 |
 | `slidev` | [slidevjs/slidev](https://github.com/slidevjs/slidev) | Slidev 官方 skill |
 | `doc-coauthoring` | [anthropics/skills](https://github.com/anthropics/skills) | 文档协作工作流 |
