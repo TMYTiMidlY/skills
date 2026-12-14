@@ -1,4 +1,12 @@
 {
+  "openai-cli": {
+    "repo": "openai/openai-cli",
+    "path": "skills/openai-cli",
+    "branch": "main",
+    "synced_commit": "e21cea4",
+    "synced_date": "2026-11-03T20:18:12Z",
+    "description": "OpenAI 官方 CLI，调用 API 生成图片、转录音频、上传文件、处理批量任务和导出数据"
+  },
   "slidev": {
     "repo": "slidevjs/slidev",
     "path": "skills/slidev",
