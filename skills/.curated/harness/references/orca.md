@@ -77,7 +77,22 @@ systemctl --user status orca-serve.service
 - **终端窗格及 CLI Agent。** 已由独立 `orca-daemon-*.scope` 托管的 PTY 在正常服务重启时可继续运行：`KillMode=process` 只向 supervisor 发送停止信号，由其停止 `orcad`，`orcad` 通过 `disconnectOnly()` 仅断开与 PTY daemon 的连接，待同一数据根的新后端启动后再重新接回存活的 PTY。但在退化模式下，由 `orcad` 进程内 provider 托管的 PTY 会随 `orcad` 一同退出。 [独立 scope](https://github.com/stablyai/orca/blob/v1.4.283/src/main/daemon/process-scopes/daemon-cgroup-scope.ts#L10-L24) · [终端 daemon 启停](https://github.com/stablyai/orca/blob/v1.4.283/src/main/orcad/daemon/orcad-daemon-supervision.ts#L22-L68) · [只断开 daemon](https://github.com/stablyai/orca/blob/v1.4.283/src/main/daemon/providers/lifecycle/daemon-provider-state.ts#L121-L132) · [启动恢复顺序](https://github.com/stablyai/orca/blob/v1.4.283/src/main/backend/core-runtime-activation.ts#L215-L265)
 - **结构化 Chat 与客户端。** Linux 和 macOS 桌面可通过 provider relay 把受支持的 Chat 子进程交给 daemon，但该路径要求 `!state.isServeMode`，因此纯 Node `orcad` 和无主窗口 Electron serve 均无这种 relay 保活。服务重启会关闭后端的 WebSocket 连接，并可能中止在途的结构化 Chat 回合（含 Bot 和结构化 Worker）；客户端可重连，已落盘的聊天历史与 `orchestration.db` 会保留，符合续做条件的回合可在重启后继续。 [relay 安装条件](https://github.com/stablyai/orca/blob/v1.4.283/src/main/startup/pty-startup/main-process-pty-startup.ts#L219-L253) · [回合关闭与交接](https://github.com/stablyai/orca/blob/v1.4.283/src/main/native-chat/agent-session-wire/termination/structured-agent-session-host-lifetime.ts#L246-L307) · [恢复 Chat](https://github.com/stablyai/orca/blob/v1.4.283/src/main/runtime/agent-session/lifecycle/structured-agent-session-launch-continuation.ts#L108-L185) · [编排数据库](https://github.com/stablyai/orca/blob/v1.4.283/src/main/runtime/orchestration/db/orchestration-db-file.ts#L1-L6) · [WebSocket 关闭](https://github.com/stablyai/orca/blob/v1.4.283/src/main/runtime/rpc/transports/websocket/node-websocket-lifecycle.ts#L115-L143)
 
-维护时应先暂停新派工，等在途编排任务和结构化回合收尾，再从 Orca 之外的独立 SSH 会话或本机 shell 执行 `systemctl --user restart orca-serve.service`，确保操作和故障恢复通道在 Orca 断线期间仍可用。服务就绪后核对终端、客户端重连和 Worker 回执；对断线时状态未知的操作，先按原 Dispatch 核实结果，再决定是否重试。
+#### <a id="headless-restart-diagnosis"></a>重启前的故障核对
+
+Orca v1.4.309 中，单页关闭返回 `browser_host_command_page_terminal` 时，这次请求因该页已有关闭标记，在发给浏览器宿主前被拒绝。先前的关闭请求是否执行成功仍未知。用 `orca-ide tab list --environment local --worktree all --json` 按稳定的 `browserPageId` 核对页面是否仍在列表。更换索引或界面入口仍可能遇到同一标记。 [页面命令的关闭标记与顺序校验](https://github.com/stablyai/orca/blob/v1.4.309/src/main/runtime/browser-host/commands/browser-host-command-state.ts#L76-L117)
+
+遇到浏览器渲染进程持续占满核心时，记录 PID、进程归属和采样区间。归因到具体标签或自动浏览，需要另有能把进程与页面、操作对应起来的证据。核对 Swap 时，分别取服务单元与独立 PTY scope 的 `memory.swap.current`。该值包含子 cgroup，只汇总互不包含的组。用 `vmstat -y 1 5` 的 `si`、`so` 观察当下的换入、换出速率。已保留的 PTY 仍可占用 Swap，重启服务后以速率采样判断是否仍有频繁换页。 [Linux cgroup v2 的 Swap 计量](https://docs.kernel.org/6.18/admin-guide/cgroup-v2.html#memory-interface-files) · [`vmstat` 采样与字段](https://man7.org/linux/man-pages/man8/vmstat.8.html)
+
+#### <a id="headless-restart-verification"></a>用户服务重启与验收
+
+1. 故障处置时，确认没有可用的局部恢复办法并取得用户授权后，才重启受影响的实例。暂停新派工，尽量等在途编排任务和结构化 Chat 回合收尾。最后一次快照记录活动 Chat 的 Orca 会话 ID、Worker 的 Task 和 Dispatch ID、PTY 实例 ID，以及可见浏览器页的 `browserPageId`。核对采集范围是否覆盖目标工作区、结果是否截断。
+2. 从 Orca 之外的独立 SSH 会话或本机 shell 执行 `systemctl --user restart orca-serve.service`。使用目标用户和数据根对应的实际单元名，并保留独立的恢复通道。启动期间 `orca-ide status --environment local --json` 可能短暂返回 `stale_bootstrap`。等 `runtime.state` 为 `ready` 后确认客户端能重连。若持续未就绪，从独立通道核对该单元和日志。 [CLI 的运行时状态判定](https://github.com/stablyai/orca/blob/v1.4.309/src/cli/runtime/status/status.ts#L23-L65)
+3. 对照 `terminal list`、`agent list` 和原 Dispatch 的回执，按原 PTY 实例 ID、Orca 会话 ID 逐一验收。终端 handle 从新列表重新获取。已结案的任务无需重跑。结果未知的操作先核对原会话的最后一次成功操作、已有产物和回执，再从原会话续做仍未完成的工作。
+4. 对浏览器单独用 `tab list` 比对重启前的页面 ID。查找恢复记录时，可按 ID 只读核对运行时、浏览器侧车的 `profile-state.db` 及可用快照，按核查范围报告结果。有保存记录的旧标签在激活时可能建页并导航到原地址，核查阶段保持只读。
+
+> Linux 无头服务 v1.4.309 的一次实测中，重启前最后一次快照的 93 个 PTY 有 90 个按原实例接回，另 3 个经回执确认已完成并释放。旧的高 CPU 渲染进程退出，服务组 Swap 降至零，独立终端组的占用基本持平。重启后的五秒采样只有少量换入、无换出。
+>
+> 重启前在列的 18 个浏览器页面随后均未出现在本机列表。当前运行时和浏览器侧车均未找到这 18 页的可恢复页面记录，仅在一份旧的运行时快照里找到目标页的客户端托管记录，其余 17 页在已核对的本机快照里无匹配。配对客户端是否另有记录未知，浏览器页面能否恢复以逐页核对为准。
 
 ### <a id="launch-modes"></a>Orca 启动方式对照
 
