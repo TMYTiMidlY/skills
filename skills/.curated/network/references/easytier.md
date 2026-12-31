@@ -4,17 +4,17 @@
 
 ## 安装
 
-推荐官方 Windows 一键脚本 `install.ps1`（**管理员 PowerShell**）：自动从 GitHub Release 拉最新版、解压**整包**到 `C:\Program Files\EasyTier`、并把该目录加进系统 PATH。
+推荐官方 Windows 一键脚本 `install.ps1`（**管理员 PowerShell**）：按 `-Version` 从 GitHub Release 下载对应版本（下面示例钉在 `v2.7.2`）、解压**整包**到 `C:\Program Files\EasyTier`、并把该目录加进系统 PATH。
 
 ```powershell
-# 管理员 PowerShell 运行；可选 -Version v2.6.2 / -InstallDir 自定义路径
-irm https://raw.githubusercontent.com/EasyTier/EasyTier/main/script/install.ps1 -OutFile "$env:TEMP\et-install.ps1"
-& "$env:TEMP\et-install.ps1"
+# 管理员 PowerShell 运行；可选 -Version v2.7.2 / -InstallDir 自定义路径
+irm https://raw.githubusercontent.com/EasyTier/EasyTier/v2.7.2/script/install.ps1 -OutFile "$env:TEMP\et-install.ps1"
+& "$env:TEMP\et-install.ps1" -Version v2.7.2
 ```
 
 装完该目录含 `easytier-core.exe` / `easytier-cli.exe` / `easytier-web.exe` / `easytier-web-embed.exe` / `wintun.dll` 等（`web` 系列做客户端联网用不到，但脚本会整包装下）。脚本**不会**自动注册服务，开机自启按下文「作为系统服务安装」跑 `easytier-cli service install`。
 
-- 脚本源与参数说明：[`script/install.ps1`](https://github.com/EasyTier/EasyTier/blob/main/script/install.ps1)
+- 脚本源与参数说明：[`script/install.ps1`](https://github.com/EasyTier/EasyTier/blob/v2.7.2/script/install.ps1)
 - 官方安装总览（手动下载 / Docker / Linux 一键 / 源码）：[安装 (命令行程序)](https://easytier.cn/guide/installation.html)；注意 Windows 的 `install.ps1` **未收录**进该文档，只在仓库 `script/` 下
 
 （手动解压 [GitHub Releases](https://github.com/EasyTier/EasyTier/releases) 的 `easytier-windows-x86_64` 压缩包到任意目录其实也能直接跑，只是不挂 PATH、不自动注册服务。）
@@ -33,7 +33,6 @@ listeners = [
     "wg://0.0.0.0:11011",
 ]
 exit_nodes = []
-rpc_portal = "127.0.0.1:15888"
 
 [network_identity]
 network_name = "<NETWORK_NAME>"
@@ -58,7 +57,7 @@ latency_first = false
 enable_exit_node = false
 no_tun = false
 use_smoltcp = false
-foreign_network_whitelist = "*"
+relay_network_whitelist = "*"
 disable_p2p = false
 p2p_only = false
 relay_all_peer_rpc = false
@@ -94,8 +93,9 @@ uri = "<协议>://<地址>:<端口>"
 ## 关键参数说明
 
 - `dhcp = false` + `ipv4 = "10.144.18.x/24"`：手动指定虚拟 IP，新节点需分配未使用的地址
-- `rpc_portal = "127.0.0.1:15888"`：管理 RPC 只监听本地
-- `enable_quic_proxy = false`：不启用 QUIC proxy；需要两端一致修改，避免一端仍走 QUIC
+- 配置文件里不写 `rpc_portal`：2.6 及以上（含 2.7.2）会忽略这个顶层键，管理端口由进程参数 `--rpc-portal` / 环境变量 `ET_RPC_PORTAL` 决定。`easytier-cli` 默认连 `127.0.0.1:15888`。要把管理口钉在本机回环，注册服务时用 `--core-args` 把 `--rpc-portal 127.0.0.1:15888` 传给 `easytier-core`。`--core-args` 必须放在 `install` 的最后。只写端口号时，2.7.2 会绑在 `0.0.0.0`。服务端的 systemd 写法见 `vps-maintenance` skill。
+- `relay_network_whitelist = "*"`：这是中继白名单的现行键名。旧名 `foreign_network_whitelist` 在 2.7.2 会被判为未知字段，`--check-config` 和启动都会失败。
+- `enable_quic_proxy = false`：不启用 QUIC proxy；需要两端一致修改，避免一端仍走 QUIC。同一张网里若还有 2.4.5 节点，继续走 TCP/UDP，并保持 QUIC 代理关闭。
 
 ## 作为系统服务安装
 
@@ -115,10 +115,12 @@ EasyTier **自带**服务安装能力，装出来是原生 Windows 服务（无�
 
 ```text
 cd "C:\Program Files\EasyTier"
-.\easytier-cli.exe service install -- -c "C:\Program Files\EasyTier\<INSTANCE>.conf"
+.\easytier-cli.exe service install --core-args -c "C:\Program Files\EasyTier\<INSTANCE>.conf" --rpc-portal 127.0.0.1:15888
 ```
 
-服务名默认 `easytier`（要自定义须写成 `service -n <名字> install …`，`-n` 是 `service` 层参数、不能放 `install` 后）；`--` 之后的参数原样透传给 easytier-core，`-c` 后**写 conf 绝对路径**（服务工作目录和当前 shell 不同，相对路径会找不到）。
+服务名默认 `easytier`（要自定义须写成 `service -n <名字> install …`，`-n` 是 `service` 层参数，放在 `install` 之后会无效）。`--core-args` 必须是 `install` 的最后一个选项，其后参数原样传给 `easytier-core`。`-c` 后**写 conf 绝对路径**（服务工作目录和当前 shell 不同，相对路径会找不到）。
+
+> 2.7.2 的 CLI 与[一键注册服务](https://easytier.cn/guide/network/oneclick-install-as-service.html)都使用 `--core-args`。本机 `easytier-cli 2.7.2-2d5d1c9e` 执行旧写法 `service install -- -c ...` 会报 `unexpected argument '-c'`。参数定义见 [v2.7.2 `InstallArgs`](https://github.com/EasyTier/EasyTier/blob/v2.7.2/easytier/src/easytier-cli.rs#L622-L628)。
 
 **4) 启动并验证**：
 
@@ -145,7 +147,7 @@ EasyTier 不借助 NSSM，而是用两个 Rust crate 自己完成服务化：
 | 字段 | 值 |
 |------|----|
 | 服务名 | `easytier` |
-| BINARY_PATH_NAME | `"\\?\C:\Program Files\EasyTier\easytier-core.exe" -c "...conf"`（`\\?\` 是 canonicalize 产物） |
+| BINARY_PATH_NAME | `"\\?\C:\Program Files\EasyTier\easytier-core.exe" -c "...conf" --rpc-portal 127.0.0.1:15888`（`\\?\` 是 canonicalize 产物） |
 | DEPENDENCIES | `rpcss` + `dnscache`（install 写死的依赖） |
 | START_TYPE / 账户 | `AUTO_START` / `LocalSystem`（session 0 开机即起，不需用户登录，故自启稳定） |
 
